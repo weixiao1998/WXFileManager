@@ -16,7 +16,7 @@ import dev.weixiao.wxfilemanager.model.SmbServer
 import dev.weixiao.wxfilemanager.utils.SecurePrefs
 import dev.weixiao.wxfilemanager.utils.SmbManager
 
-class SmbViewModel(application: Application) : AndroidViewModel(application) {
+class SmbViewModel(application: Application) : AndroidViewModel(application), FileListViewModel {
 
     private val prefs = SecurePrefs.get(application)
     private val gson = Gson()
@@ -72,10 +72,10 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
     val files: LiveData<List<FileModel>> = _files
 
     private val _filteredFiles = MutableLiveData<List<FileModel>>()
-    val filteredFiles: LiveData<List<FileModel>> = _filteredFiles
+    override val filteredFiles: LiveData<List<FileModel>> = _filteredFiles
 
     private val _currentPath = MutableLiveData<String>("")
-    val currentPath: LiveData<String> = _currentPath
+    override val currentPath: LiveData<String> = _currentPath
 
     private val _currentShare = MutableLiveData<String?>(null)
     val currentShare: LiveData<String?> = _currentShare
@@ -84,7 +84,7 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
     val currentServer: LiveData<SmbServer?> = _currentServer
 
     private val _loading = MutableLiveData(false)
-    val loading: LiveData<Boolean> = _loading
+    override val loading: LiveData<Boolean> = _loading
 
     private val _connected = MutableLiveData<Boolean>(false)
     val connected: LiveData<Boolean> = _connected
@@ -102,7 +102,7 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
     private var currentSortMode = FileModel.SortMode.NAME_ASC
 
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
-    val viewMode: LiveData<FileModel.ViewMode> = _viewMode
+    override val viewMode: LiveData<FileModel.ViewMode> = _viewMode
 
     fun resetConnectionEvent() {
         _connectSuccess.value = false
@@ -256,12 +256,12 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
         applyFilterAndSort()
     }
 
-    fun setSortMode(mode: FileModel.SortMode) {
+    override fun setSortMode(mode: FileModel.SortMode) {
         currentSortMode = mode
         applyFilterAndSort()
     }
 
-    fun setViewMode(mode: FileModel.ViewMode) {
+    override fun setViewMode(mode: FileModel.ViewMode) {
         _viewMode.value = mode
     }
 

@@ -14,19 +14,19 @@ import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.SafManager
 import java.io.File
 
-class LocalViewModel(application: Application) : AndroidViewModel(application) {
+class LocalViewModel(application: Application) : AndroidViewModel(application), FileListViewModel {
 
     private val _files = MutableLiveData<List<FileModel>>()
     val files: LiveData<List<FileModel>> = _files
 
     private val _filteredFiles = MutableLiveData<List<FileModel>>()
-    val filteredFiles: LiveData<List<FileModel>> = _filteredFiles
+    override val filteredFiles: LiveData<List<FileModel>> = _filteredFiles
 
     private val _currentPath = MutableLiveData<String>()
-    val currentPath: LiveData<String> = _currentPath
+    override val currentPath: LiveData<String> = _currentPath
 
     private val _loading = MutableLiveData(false)
-    val loading: LiveData<Boolean> = _loading
+    override val loading: LiveData<Boolean> = _loading
 
     private val _breadcrumbs = MutableLiveData<List<BreadcrumbItem>>()
     val breadcrumbs: LiveData<List<BreadcrumbItem>> = _breadcrumbs
@@ -38,7 +38,7 @@ class LocalViewModel(application: Application) : AndroidViewModel(application) {
     private var currentSortMode = FileModel.SortMode.NAME_ASC
 
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
-    val viewMode: LiveData<FileModel.ViewMode> = _viewMode
+    override val viewMode: LiveData<FileModel.ViewMode> = _viewMode
 
     data class BreadcrumbItem(val name: String, val path: String)
 
@@ -100,12 +100,12 @@ class LocalViewModel(application: Application) : AndroidViewModel(application) {
         applyFilterAndSort()
     }
 
-    fun setSortMode(mode: FileModel.SortMode) {
+    override fun setSortMode(mode: FileModel.SortMode) {
         currentSortMode = mode
         applyFilterAndSort()
     }
 
-    fun setViewMode(mode: FileModel.ViewMode) {
+    override fun setViewMode(mode: FileModel.ViewMode) {
         _viewMode.value = mode
     }
 
