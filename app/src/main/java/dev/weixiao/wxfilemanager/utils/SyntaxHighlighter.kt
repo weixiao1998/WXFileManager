@@ -64,13 +64,7 @@ object SyntaxHighlighter {
      */
     fun languageOf(filename: String): String? {
         val ext = filename.substringAfterLast('.', "").lowercase()
-        if (ext.isEmpty()) {
-            val lower = filename.lowercase()
-            return when (lower) {
-                "makefile", "dockerfile" -> null
-                else -> null
-            }
-        }
+        if (ext.isEmpty()) return null
         return when (ext) {
             "kt", "kts" -> "kotlin"
             "java" -> "java"

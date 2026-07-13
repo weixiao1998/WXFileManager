@@ -349,10 +349,9 @@ class LocalFragment : Fragment() {
         if (file.isImage) {
             val imageList = viewModel.filteredFiles.value?.filter { it.isImage } ?: emptyList()
             val position = imageList.indexOfFirst { it.path == file.path }.coerceAtLeast(0)
-            
-            dev.weixiao.wxfilemanager.utils.MediaRepository.setImageList(imageList)
-            
+
             val intent = android.content.Intent(requireContext(), dev.weixiao.wxfilemanager.ui.viewer.ImageViewerActivity::class.java).apply {
+                putParcelableArrayListExtra("imageList", ArrayList(imageList))
                 putExtra("position", position)
             }
             startActivity(intent)

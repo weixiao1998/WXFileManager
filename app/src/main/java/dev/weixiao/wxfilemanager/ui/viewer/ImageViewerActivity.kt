@@ -39,7 +39,8 @@ class ImageViewerActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
-        val imageList = dev.weixiao.wxfilemanager.utils.MediaRepository.getImageList()
+        @Suppress("DEPRECATION")
+        val imageList = intent.getParcelableArrayListExtra<FileModel>("imageList") ?: emptyList()
         val initialPosition = intent.getIntExtra("position", 0)
 
         updateTitle(imageList.getOrNull(initialPosition)?.name ?: "")
@@ -109,7 +110,6 @@ class ImageViewerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        dev.weixiao.wxfilemanager.utils.MediaRepository.clear()
     }
     
     override fun onConfigurationChanged(newConfig: Configuration) {
