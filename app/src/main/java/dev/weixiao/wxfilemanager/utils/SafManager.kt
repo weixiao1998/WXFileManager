@@ -1,4 +1,4 @@
-﻿package dev.weixiao.wxfilemanager.utils
+package dev.weixiao.wxfilemanager.utils
 
 import android.content.Context
 import android.content.Intent
@@ -18,6 +18,16 @@ object SafManager {
     private const val KEY_DATA_URI = "uri_android_data"
     private const val KEY_OBB_URI = "uri_android_obb"
 
+    private fun isDataPath(path: String): Boolean {
+        val root = Environment.getExternalStorageDirectory().absolutePath
+        return path.contains("$root/Android/data")
+    }
+
+    private fun getSavedUriString(context: Context, path: String): String? {
+        val key = if (isDataPath(path)) KEY_DATA_URI else KEY_OBB_URI
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(key, null)
+    }
+
     fun isRestrictedPath(path: String): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         val root = Environment.getExternalStorageDirectory().absolutePath
@@ -27,14 +37,7 @@ object SafManager {
 
     fun needsPermission(context: Context, path: String): Boolean {
         if (!isRestrictedPath(path)) return false
-        val root = Environment.getExternalStorageDirectory().absolutePath
-        val isData = path.contains("$root/Android/data")
-        val uriString = if (isData) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_DATA_URI, null)
-        } else {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_OBB_URI, null)
-        }
-
+        val uriString = getSavedUriString(context, path)
         if (uriString == null) return true
 
         val uri = Uri.parse(uriString)
@@ -49,22 +52,11 @@ object SafManager {
 
     fun getActionOpenDocumentTreeIntent(path: String): Intent? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val root = Environment.getExternalStorageDirectory().absolutePath
-        val isData = path.contains("$root/Android/data")
-        
-        // Android 11+ direct path shortcut
-        // For Xiaomi/HyperOS and Android 14+, the restriction is even tighter.
-        // Using the "primary:Android/data" document URI directly sometimes works better
-        val targetPath = if (isData) "Android%2Fdata" else "Android%2Fobb"
+        val targetPath = if (isDataPath(path)) "Android%2Fdata" else "Android%2Fobb"
         
         // Android 14+ / Xiaomi HyperOS often block the "Android/data" directory directly.
-        // We try to point to the directory but with a slightly different URI structure.
-        val uri = if (Build.VERSION.SDK_INT >= 34) {
-            // Some newer devices respond better to the direct document URI as the initial URI
-            Uri.parse("content://com.android.externalstorage.documents/document/primary%3A$targetPath")
-        } else {
-            Uri.parse("content://com.android.externalstorage.documents/document/primary%3A$targetPath")
-        }
+        // 指向目标目录的 document URI 作为初始位置，部分新设备响应更好。
+        val uri = Uri.parse("content://com.android.externalstorage.documents/document/primary%3A$targetPath")
         
         return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             // Essential for Android 13/14+ to show the "Use this folder" button in some cases
@@ -79,9 +71,7 @@ object SafManager {
     }
 
     fun saveUriPermission(context: Context, path: String, uri: Uri) {
-        val root = Environment.getExternalStorageDirectory().absolutePath
-        val isData = path.contains("$root/Android/data")
-        val key = if (isData) KEY_DATA_URI else KEY_OBB_URI
+        val key = if (isDataPath(path)) KEY_DATA_URI else KEY_OBB_URI
         
         context.contentResolver.takePersistableUriPermission(
             uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -94,13 +84,7 @@ object SafManager {
     }
 
     fun listFiles(context: Context, path: String): List<FileModel> {
-        val root = Environment.getExternalStorageDirectory().absolutePath
-        val isData = path.contains("$root/Android/data")
-        val uriString = if (isData) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_DATA_URI, null)
-        } else {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_OBB_URI, null)
-        } ?: return emptyList()
+        val uriString = getSavedUriString(context, path) ?: return emptyList()
 
         val rootUri = Uri.parse(uriString)
         val documentFile = getTargetDocumentFile(context, rootUri, path) ?: return emptyList()
@@ -124,8 +108,7 @@ object SafManager {
 
     private fun getTargetDocumentFile(context: Context, rootUri: Uri, path: String): DocumentFile? {
         val root = Environment.getExternalStorageDirectory().absolutePath
-        val isData = path.contains("$root/Android/data")
-        val baseRestrictedPath = if (isData) "$root/Android/data" else "$root/Android/obb"
+        val baseRestrictedPath = if (isDataPath(path)) "$root/Android/data" else "$root/Android/obb"
         
         var currentDoc = DocumentFile.fromTreeUri(context, rootUri) ?: return null
         
@@ -144,13 +127,7 @@ object SafManager {
     }
 
     fun searchRecursive(context: Context, path: String, query: String): List<FileModel> {
-        val root = Environment.getExternalStorageDirectory().absolutePath
-        val isData = path.contains("$root/Android/data")
-        val uriString = if (isData) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_DATA_URI, null)
-        } else {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_OBB_URI, null)
-        } ?: return emptyList()
+        val uriString = getSavedUriString(context, path) ?: return emptyList()
 
         val rootUri = Uri.parse(uriString)
         val startDoc = getTargetDocumentFile(context, rootUri, path) ?: return emptyList()
@@ -190,15 +167,8 @@ object SafManager {
 
     fun getFileUri(context: Context, path: String): Uri? {
         if (!isRestrictedPath(path)) return Uri.fromFile(File(path))
-        
-        val root = Environment.getExternalStorageDirectory().absolutePath
-        val isData = path.contains("$root/Android/data")
-        val uriString = if (isData) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_DATA_URI, null)
-        } else {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_OBB_URI, null)
-        } ?: return null
 
+        val uriString = getSavedUriString(context, path) ?: return null
         val rootUri = Uri.parse(uriString)
         val doc = getTargetDocumentFile(context, rootUri, path)
         return doc?.uri
