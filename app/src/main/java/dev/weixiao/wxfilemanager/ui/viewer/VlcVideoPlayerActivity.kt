@@ -929,21 +929,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val uri = if (isSmbFile) {
-                    val connInfo = SmbManager.getConnectionInfo()
-                    if (connInfo != null) {
-                        var relativePath = path.replace("\\", "/")
-
-                        while (relativePath.contains("//")) {
-                            relativePath = relativePath.replace("//", "/")
-                        }
-
-                        val encodedPath = Uri.encode(relativePath, "/")
-                        val encodedUser = Uri.encode(connInfo.user, "@:/")
-                        val encodedPass = Uri.encode(connInfo.pass, "@:/")
-
-                        val finalUriString = "smb://$encodedUser:$encodedPass@${connInfo.host}/${connInfo.share}/$encodedPath"
-                        Uri.parse(finalUriString)
-                    } else {
+                    SmbManager.buildVlcSmbUri(path) ?: run {
                         Log.e(TAG, "无法获取SMB连接信息")
                         var normalizedPath = path.replace("\\", "/")
                         while (normalizedPath.contains("//")) {
