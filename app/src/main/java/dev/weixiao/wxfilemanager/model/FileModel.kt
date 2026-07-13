@@ -54,6 +54,22 @@ data class FileModel(
         }
 
     companion object {
+        fun filterAndSort(files: List<FileModel>, query: String, sortMode: SortMode): List<FileModel> {
+            val filtered = if (query.isEmpty()) {
+                files
+            } else {
+                files.filter { it.name.contains(query, ignoreCase = true) }
+            }
+            return when (sortMode) {
+                SortMode.NAME_ASC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenBy { it.name.lowercase() })
+                SortMode.NAME_DESC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenByDescending { it.name.lowercase() })
+                SortMode.DATE_ASC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenBy { it.lastModified })
+                SortMode.DATE_DESC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenByDescending { it.lastModified })
+                SortMode.SIZE_ASC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenBy { it.size })
+                SortMode.SIZE_DESC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenByDescending { it.size })
+            }
+        }
+
         private val TEXT_EXTENSIONS = setOf(
             "txt", "log", "md", "markdown", "rst",
             "json", "xml", "yml", "yaml", "toml", "ini", "conf", "properties", "csv", "tsv",

@@ -111,23 +111,7 @@ class LocalViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun applyFilterAndSort() {
         val allFiles = _files.value ?: return
-        
-        val filtered = if (currentSearchQuery.isEmpty()) {
-            allFiles
-        } else {
-            allFiles.filter { it.name.contains(currentSearchQuery, ignoreCase = true) }
-        }
-
-        val sorted = when (currentSortMode) {
-            FileModel.SortMode.NAME_ASC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenBy { it.name.lowercase() })
-            FileModel.SortMode.NAME_DESC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenByDescending { it.name.lowercase() })
-            FileModel.SortMode.DATE_ASC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenBy { it.lastModified })
-            FileModel.SortMode.DATE_DESC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenByDescending { it.lastModified })
-            FileModel.SortMode.SIZE_ASC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenBy { it.size })
-            FileModel.SortMode.SIZE_DESC -> filtered.sortedWith(compareByDescending<FileModel> { it.isDirectory }.thenByDescending { it.size })
-        }
-        
-        _filteredFiles.value = sorted
+        _filteredFiles.value = FileModel.filterAndSort(allFiles, currentSearchQuery, currentSortMode)
     }
 
     private fun updateBreadcrumbs(path: String) {
