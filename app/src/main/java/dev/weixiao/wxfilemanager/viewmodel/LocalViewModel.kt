@@ -1,4 +1,4 @@
-﻿package dev.weixiao.wxfilemanager.viewmodel
+package dev.weixiao.wxfilemanager.viewmodel
 
 import android.app.Application
 import android.os.Environment
@@ -25,7 +25,7 @@ class LocalViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentPath = MutableLiveData<String>()
     val currentPath: LiveData<String> = _currentPath
 
-    private val _loading = MutableLiveData<Boolean>()
+    private val _loading = MutableLiveData(false)
     val loading: LiveData<Boolean> = _loading
 
     private val _breadcrumbs = MutableLiveData<List<BreadcrumbItem>>()
@@ -36,7 +36,6 @@ class LocalViewModel(application: Application) : AndroidViewModel(application) {
 
     private var currentSearchQuery = ""
     private var currentSortMode = FileModel.SortMode.NAME_ASC
-    private var currentViewMode = FileModel.ViewMode.LIST_MEDIUM
 
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
     val viewMode: LiveData<FileModel.ViewMode> = _viewMode
@@ -107,7 +106,6 @@ class LocalViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setViewMode(mode: FileModel.ViewMode) {
-        currentViewMode = mode
         _viewMode.value = mode
     }
 

@@ -23,6 +23,18 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         migrateLegacyPlainPrefs(application)
+        loadSavedServers()
+        updateBreadcrumbs("", null)
+
+        // Try to restore last connection if it was active
+        val lastHost = prefs.getString("last_host", null)
+        val lastUser = prefs.getString("last_user", null)
+        val lastPass = prefs.getString("last_pass", null)
+        val lastShare = prefs.getString("last_share", null)
+
+        if (lastHost != null && lastUser != null && lastPass != null) {
+            connect(lastHost, lastUser, lastPass, lastShare)
+        }
     }
 
     /**
@@ -71,7 +83,7 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentServer = MutableLiveData<SmbServer?>(null)
     val currentServer: LiveData<SmbServer?> = _currentServer
 
-    private val _loading = MutableLiveData<Boolean>()
+    private val _loading = MutableLiveData(false)
     val loading: LiveData<Boolean> = _loading
 
     private val _connected = MutableLiveData<Boolean>(false)
@@ -88,7 +100,6 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
 
     private var currentSearchQuery = ""
     private var currentSortMode = FileModel.SortMode.NAME_ASC
-    private var currentViewMode = FileModel.ViewMode.LIST_MEDIUM
 
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
     val viewMode: LiveData<FileModel.ViewMode> = _viewMode
@@ -98,21 +109,6 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     data class BreadcrumbItem(val name: String, val path: String, val share: String? = null)
-
-    init {
-        loadSavedServers()
-        updateBreadcrumbs("", null)
-        
-        // Try to restore last connection if it was active
-        val lastHost = prefs.getString("last_host", null)
-        val lastUser = prefs.getString("last_user", null)
-        val lastPass = prefs.getString("last_pass", null)
-        val lastShare = prefs.getString("last_share", null)
-        
-        if (lastHost != null && lastUser != null && lastPass != null) {
-            connect(lastHost, lastUser, lastPass, lastShare)
-        }
-    }
 
     private fun loadSavedServers() {
         val json = prefs.getString("server_list", null)
@@ -266,7 +262,6 @@ class SmbViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setViewMode(mode: FileModel.ViewMode) {
-        currentViewMode = mode
         _viewMode.value = mode
     }
 
