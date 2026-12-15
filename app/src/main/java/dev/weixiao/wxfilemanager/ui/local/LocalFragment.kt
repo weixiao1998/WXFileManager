@@ -1,13 +1,15 @@
 package dev.weixiao.wxfilemanager.ui.local
 
 import android.app.Activity
-import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.ui.BaseFileListFragment
 import dev.weixiao.wxfilemanager.utils.FileOpener
@@ -15,6 +17,7 @@ import dev.weixiao.wxfilemanager.utils.SafManager
 import dev.weixiao.wxfilemanager.viewmodel.FileListViewModel
 import dev.weixiao.wxfilemanager.viewmodel.LocalViewModel
 import dev.weixiao.wxfilemanager.viewmodel.MainViewModel
+import kotlinx.coroutines.launch
 
 class LocalFragment : BaseFileListFragment() {
 
@@ -79,9 +82,15 @@ class LocalFragment : BaseFileListFragment() {
             }
         }
 
-        arguments?.getString("start_path")?.let {
-            viewModel.loadFiles(it)
-            arguments?.remove("start_path")
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                mainViewModel.localLocationRequest.collect { path ->
+                    if (path != null) {
+                        viewModel.loadFiles(path)
+                        mainViewModel.consumeLocalLocation()
+                    }
+                }
+            }
         }
     }
 

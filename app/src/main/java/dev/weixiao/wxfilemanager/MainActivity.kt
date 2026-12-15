@@ -20,6 +20,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.navigation.NavController
+import androidx.navigation.NavOptions
 import androidx.navigation.findNavController
 import dev.weixiao.wxfilemanager.databinding.ActivityMainBinding
 import dev.weixiao.wxfilemanager.utils.StoragePermission
@@ -61,12 +63,8 @@ class MainActivity : AppCompatActivity() {
         binding.tabLayout.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab?) {
                 when (tab?.position) {
-                    0 -> if (navController.currentDestination?.id != R.id.navigation_local) {
-                        navController.navigate(R.id.navigation_local)
-                    }
-                    1 -> if (navController.currentDestination?.id != R.id.navigation_smb) {
-                        navController.navigate(R.id.navigation_smb)
-                    }
+                    0 -> navigateToTab(navController, R.id.navigation_local)
+                    1 -> navigateToTab(navController, R.id.navigation_smb)
                 }
             }
             override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab?) {}
@@ -112,15 +110,23 @@ class MainActivity : AppCompatActivity() {
         if (path != null) {
             val navController = findNavController(R.id.nav_host_fragment_activity_main)
             if (isSmb) {
-                // Navigate to SMB and then we need a way to tell SmbFragment to load path
-                // For simplicity, let's use a shared event or argument
-                val bundle = Bundle().apply { putString("start_path", path) }
-                navController.navigate(R.id.navigation_smb, bundle)
+                mainViewModel.requestSmbLocation(intent.getStringExtra("smb_share"), path)
+                navigateToTab(navController, R.id.navigation_smb)
             } else {
-                val bundle = Bundle().apply { putString("start_path", path) }
-                navController.navigate(R.id.navigation_local, bundle)
+                mainViewModel.requestLocalLocation(path)
+                navigateToTab(navController, R.id.navigation_local)
             }
         }
+    }
+
+    private fun navigateToTab(navController: NavController, destinationId: Int) {
+        if (navController.currentDestination?.id == destinationId) return
+        val navOptions = NavOptions.Builder()
+            .setPopUpTo(navController.graph.startDestinationId, false, true)
+            .setLaunchSingleTop(true)
+            .setRestoreState(true)
+            .build()
+        navController.navigate(destinationId, null, navOptions)
     }
 
     private fun requestPermissions() {

@@ -1,12 +1,13 @@
 package dev.weixiao.wxfilemanager.ui.smb
 
-import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dev.weixiao.wxfilemanager.databinding.DialogSmbConnectBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.model.SmbServer
@@ -29,6 +30,8 @@ class SmbFragment : BaseFileListFragment() {
     private var unsupportedFileDialog: AlertDialog? = null
 
     override fun isSmb(): Boolean = true
+
+    override fun getSearchShareName(): String? = viewModel.currentShare.value
 
     override fun getScrollPositionKey(): String? {
         return when (viewModel.viewState.value) {
@@ -149,9 +152,15 @@ class SmbFragment : BaseFileListFragment() {
             updateBreadcrumbUI(crumbs)
         }
 
-        arguments?.getString("start_path")?.let {
-            viewModel.loadFiles(it)
-            arguments?.remove("start_path")
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                mainViewModel.smbLocationRequest.collect { request ->
+                    if (request != null) {
+                        viewModel.openLocation(request.share, request.path)
+                        mainViewModel.consumeSmbLocation()
+                    }
+                }
+            }
         }
     }
 
@@ -207,7 +216,7 @@ class SmbFragment : BaseFileListFragment() {
             crumbBinding.root.setOnClickListener {
                 saveScrollPosition()
                 if (crumb.share == null) {
-                    viewModel.navigateUp()
+                    viewModel.navigateToServers()
                 } else if (crumb.path.isEmpty()) {
                     viewModel.selectShare(crumb.share)
                 } else {

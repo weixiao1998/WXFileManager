@@ -51,6 +51,7 @@ abstract class BaseFileListFragment : Fragment() {
     protected abstract fun navigateUp(): Boolean
     protected abstract fun onSwipeRefresh()
     protected abstract fun setupObservers()
+    protected open fun getSearchShareName(): String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -152,6 +153,7 @@ abstract class BaseFileListFragment : Fragment() {
         val intent = Intent(requireContext(), SearchActivity::class.java).apply {
             putExtra("path", fileListViewModel.currentPath.value ?: "")
             putExtra("isSmb", isSmb())
+            getSearchShareName()?.let { putExtra("smb_share", it) }
         }
         startActivity(intent)
     }

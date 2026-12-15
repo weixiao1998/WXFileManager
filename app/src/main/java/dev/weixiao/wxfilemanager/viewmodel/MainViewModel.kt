@@ -4,8 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -26,7 +29,32 @@ class MainViewModel : ViewModel() {
     )
     val events: SharedFlow<UiEvent> = _events.asSharedFlow()
 
+    data class SmbLocationRequest(val share: String?, val path: String)
+
+    /** 跨 Fragment/Activity 传递的本地目录跳转请求，使用 StateFlow 避免页面未启动时丢失。 */
+    private val _localLocationRequest = MutableStateFlow<String?>(null)
+    val localLocationRequest: StateFlow<String?> = _localLocationRequest.asStateFlow()
+
+    private val _smbLocationRequest = MutableStateFlow<SmbLocationRequest?>(null)
+    val smbLocationRequest: StateFlow<SmbLocationRequest?> = _smbLocationRequest.asStateFlow()
+
     fun emit(event: UiEvent) {
         viewModelScope.launch { _events.emit(event) }
+    }
+
+    fun requestLocalLocation(path: String) {
+        _localLocationRequest.value = path
+    }
+
+    fun consumeLocalLocation() {
+        _localLocationRequest.value = null
+    }
+
+    fun requestSmbLocation(share: String?, path: String) {
+        _smbLocationRequest.value = SmbLocationRequest(share, path)
+    }
+
+    fun consumeSmbLocation() {
+        _smbLocationRequest.value = null
     }
 }

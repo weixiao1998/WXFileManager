@@ -271,6 +271,48 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
         }
     }
 
+    /**
+     * 打开指定共享下的目录，用于搜索结果直接跳转到 SMB 文件夹。
+     */
+    fun openLocation(share: String?, path: String) {
+        val targetShare = share ?: _currentShare.value ?: prefs.getString("last_share", null)
+        if (targetShare.isNullOrEmpty()) {
+            _errorMessage.value = "无法确定SMB共享目录"
+            return
+        }
+
+        val generation = ++loadGeneration
+        loadJob?.cancel()
+        _loading.value = true
+        _errorMessage.value = null
+        viewModelScope.launch {
+            try {
+                if (SmbManager.connectShare(targetShare)) {
+                    if (generation != loadGeneration) return@launch
+                    _currentShare.value = targetShare
+                    _viewState.value = ViewState.FILES
+                    _connected.value = true
+                    SmbManager.getConnectionInfo()?.let { info ->
+                        _currentServer.value = SmbServer(info.host, info.user, info.pass)
+                    }
+                    prefs.edit().putString("last_share", targetShare).apply()
+                    loadFiles(path)
+                } else if (generation == loadGeneration) {
+                    _errorMessage.value = "无法打开SMB共享目录"
+                    _loading.value = false
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "openLocation failed for $targetShare/$path", e)
+                if (generation == loadGeneration) {
+                    _errorMessage.value = "无法打开SMB共享目录"
+                    _loading.value = false
+                }
+            }
+        }
+    }
+
     fun loadFiles(path: String, useCache: Boolean = true) {
         val generation = ++loadGeneration
         loadJob?.cancel()
@@ -355,11 +397,7 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
         when (_viewState.value) {
             ViewState.SERVERS -> return false
             ViewState.SHARES -> {
-                _viewState.value = ViewState.SERVERS
-                _connected.value = false
-                _files.value = emptyList()
-                updateBreadcrumbs("", null)
-                clearLastConnection()
+                navigateToServers()
                 return true
             }
             ViewState.FILES -> {
@@ -377,6 +415,21 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
             }
             else -> return false
         }
+    }
+
+    fun navigateToServers() {
+        loadJob?.cancel()
+        loadGeneration++
+        _loading.value = false
+        _viewState.value = ViewState.SERVERS
+        _connected.value = false
+        _currentShare.value = null
+        _currentServer.value = null
+        _currentPath.value = ""
+        _files.value = emptyList()
+        applyFilterAndSort()
+        updateBreadcrumbs("", null)
+        clearLastConnection()
     }
     
     fun getParentPath(): String? {

@@ -52,6 +52,7 @@ class SearchActivity : AppCompatActivity() {
 
     private var rootPath: String = ""
     private var isSmb: Boolean = false
+    private var smbShare: String? = null
 
     /** 是否已在当前关键字下弹过"达到上限"提示，避免重复 Toast */
     private var limitToastShown: Boolean = false
@@ -75,6 +76,7 @@ class SearchActivity : AppCompatActivity() {
 
         rootPath = intent.getStringExtra("path") ?: ""
         isSmb = intent.getBooleanExtra("isSmb", false)
+        smbShare = intent.getStringExtra("smb_share")
 
         adapter = FileAdapter { file ->
             handleFileClick(file)
@@ -231,6 +233,11 @@ class SearchActivity : AppCompatActivity() {
                 flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("navigate_path", file.path)
                 putExtra("is_smb", file.isSmb)
+                if (file.isSmb) {
+                    (smbShare ?: SmbManager.getConnectionInfo()?.share)?.let {
+                        putExtra("smb_share", it)
+                    }
+                }
             }
             startActivity(intent)
             finish()
