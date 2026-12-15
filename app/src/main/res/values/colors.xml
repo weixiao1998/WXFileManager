@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Legacy toolbar color kept for the text viewer. -->
-    <color name="primary">#006A60</color>
-
     <!-- Material 3 color roles (light). -->
     <color name="md_primary">#006A60</color>
     <color name="md_on_primary">#FFFFFF</color>
@@ -51,4 +48,13 @@
     <color name="file_icon_apk_content">#1F5C1F</color>
     <color name="file_icon_file_container">#E4EAE7</color>
     <color name="file_icon_file_content">#3F4946</color>
+
+    <!-- Dark viewer chrome shared by text, image and video screens. -->
+    <color name="viewer_background">#121716</color>
+    <color name="viewer_surface">#1A1F1E</color>
+    <color name="viewer_surface_variant">#2A302E</color>
+    <color name="viewer_surface_panel">#F21A1F1E</color>
+    <color name="viewer_on_surface">#E7ECEA</color>
+    <color name="viewer_on_surface_variant">#A6B0AC</color>
+    <color name="viewer_accent">#9EF2E4</color>
 </resources>

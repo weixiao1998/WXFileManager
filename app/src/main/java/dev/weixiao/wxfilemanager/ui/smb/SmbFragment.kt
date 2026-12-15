@@ -8,6 +8,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.weixiao.wxfilemanager.databinding.DialogSmbConnectBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.model.SmbServer
@@ -76,7 +77,7 @@ class SmbFragment : BaseFileListFragment() {
     override fun openUnsupportedFile(file: FileModel) {
         val sizeStr = android.text.format.Formatter.formatFileSize(requireContext(), file.size)
         unsupportedFileDialog?.dismiss()
-        val dialog = AlertDialog.Builder(requireContext())
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(file.name)
             .setMessage("此文件类型暂不支持内置打开（大小: $sizeStr）\n是否下载到本地后用其他应用打开？")
             .setPositiveButton("下载并打开") { _, _ ->
@@ -239,7 +240,7 @@ class SmbFragment : BaseFileListFragment() {
             dialogBinding.etPass.setText(prefill.pass)
         }
         viewModel.resetConnectionEvent()
-        val dialog = AlertDialog.Builder(requireContext())
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("连接 SMB 服务器")
             .setView(dialogBinding.root)
             .setPositiveButton("连接", null)

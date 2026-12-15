@@ -46,6 +46,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -504,7 +505,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
 
     private fun showErrorAndFinish(message: String) {
         runOnUiThread {
-            android.app.AlertDialog.Builder(this)
+            MaterialAlertDialogBuilder(this)
                 .setTitle("错误")
                 .setMessage(message)
                 .setPositiveButton("返回") { _, _ ->
@@ -1435,14 +1436,17 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     private fun showSpeedSelectionDialog() {
         val speeds = arrayOf("0.5x", "0.75x", "1.0x", "1.25x", "1.5x", "2.0x", "3.0x")
         val speedValues = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f)
-        android.app.AlertDialog.Builder(this)
-            .setTitle("播放速度")
-            .setItems(speeds) { _, which ->
-                val speed = speedValues[which]
-                mediaPlayer?.setRate(speed)
-                Toast.makeText(this, "${speeds[which]}", Toast.LENGTH_SHORT).show()
-            }
-            .show()
+        val currentRate = mediaPlayer?.rate ?: 1f
+        val selected = speedValues.indexOfFirst { kotlin.math.abs(it - currentRate) < 0.01f }
+        showRadioChoiceDialog(
+            title = getString(R.string.player_speed_title),
+            options = speeds.toList(),
+            selectedIndex = selected
+        ) { which ->
+            val speed = speedValues[which]
+            mediaPlayer?.setRate(speed)
+            Toast.makeText(this, speeds[which], Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun showSubtitleSelectionDialog() {
@@ -1593,6 +1597,49 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private fun showRadioChoiceDialog(
+        title: String,
+        options: List<String>,
+        selectedIndex: Int,
+        onSelected: (Int) -> Unit
+    ) {
+        val optionsBinding = DialogTrackOptionsBinding.inflate(layoutInflater)
+        optionsBinding.root.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        val radioGroup = optionsBinding.trackRadioGroup
+        val actions = mutableMapOf<Int, () -> Unit>()
+        var initialSelectedId = View.NO_ID
+
+        options.forEachIndexed { index, label ->
+            val option = ItemTrackOptionBinding.inflate(layoutInflater, radioGroup, false)
+            val radio = option.trackRadio
+            radio.id = View.generateViewId()
+            radio.text = label
+            radioGroup.addView(option.root)
+            actions[radio.id] = { onSelected(index) }
+            if (index == selectedIndex) {
+                initialSelectedId = radio.id
+            }
+        }
+        if (initialSelectedId != View.NO_ID) {
+            radioGroup.check(initialSelectedId)
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setView(optionsBinding.root)
+            .setPositiveButton(R.string.action_close, null)
+            .create()
+        radioGroup.setOnCheckedChangeListener { _, checkedId ->
+            val action = actions[checkedId] ?: return@setOnCheckedChangeListener
+            action()
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
     private fun resolveTrackDisplayName(uri: Uri): String {
         var displayName: String? = null
         try {
@@ -1694,7 +1741,9 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        val btnMinus = android.widget.Button(this).apply {
+        val btnMinus = MaterialButton(
+            this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
             text = "-0.5s"
             setOnClickListener {
                 val newDelay = (mediaPlayer?.spuDelay ?: currentSpuDelay) - 500
@@ -1704,7 +1753,9 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             }
         }
 
-        val btnPlus = android.widget.Button(this).apply {
+        val btnPlus = MaterialButton(
+            this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
             text = "+0.5s"
             setOnClickListener {
                 val newDelay = (mediaPlayer?.spuDelay ?: currentSpuDelay) + 500
@@ -1718,7 +1769,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         container.addView(delayText)
         container.addView(btnPlus)
 
-        android.app.AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("字幕延迟调整")
             .setView(container)
             .setPositiveButton("确定", null)
@@ -1881,7 +1932,9 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        val btnMinus = android.widget.Button(this).apply {
+        val btnMinus = MaterialButton(
+            this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
             text = "-0.5s"
             setOnClickListener {
                 val newDelay = (mediaPlayer?.audioDelay ?: currentAudioDelay) - 500_000L
@@ -1891,7 +1944,9 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             }
         }
 
-        val btnPlus = android.widget.Button(this).apply {
+        val btnPlus = MaterialButton(
+            this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
             text = "+0.5s"
             setOnClickListener {
                 val newDelay = (mediaPlayer?.audioDelay ?: currentAudioDelay) + 500_000L
@@ -1905,7 +1960,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         container.addView(delayText)
         container.addView(btnPlus)
 
-        android.app.AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("音频延迟调整")
             .setView(container)
             .setPositiveButton("确定", null)
@@ -2102,7 +2157,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             "画面比例：${videoScaleMode.label}",
             "视频信息"
         )
-        android.app.AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("播放菜单")
             .setItems(items) { _, which ->
                 when (which) {
@@ -2115,17 +2170,17 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
 
     private fun showVideoScaleDialog() {
         val modes = VideoScaleMode.entries.toTypedArray()
-        val labels = modes.map { it.label }.toTypedArray()
+        val labels = modes.map { it.label }
         val checked = modes.indexOf(videoScaleMode)
-        android.app.AlertDialog.Builder(this)
-            .setTitle("画面比例")
-            .setSingleChoiceItems(labels, checked) { dialog, which ->
-                videoScaleMode = modes[which]
-                applyVideoScaleMode()
-                Toast.makeText(this, "已切换为：${videoScaleMode.label}", Toast.LENGTH_SHORT).show()
-                dialog.dismiss()
-            }
-            .show()
+        showRadioChoiceDialog(
+            title = getString(R.string.player_scale_title),
+            options = labels,
+            selectedIndex = checked
+        ) { which ->
+            videoScaleMode = modes[which]
+            applyVideoScaleMode()
+            Toast.makeText(this, "已切换为：${videoScaleMode.label}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun applyVideoScaleMode() {
@@ -2197,7 +2252,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             appendLine("音频延迟：${formatAudioDelay(currentAudioDelay)}")
             appendLine("路径：$currentPath")
         }
-        android.app.AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("视频信息")
             .setMessage(info)
             .setPositiveButton("确定", null)

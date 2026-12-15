@@ -1,0 +1,36 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Landscape screen behind, showing the other orientation. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeAlpha="0.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.35"
+        android:pathData="M14.5,9H19C21.21,9 23,10.79 23,13V17.7C23,19.91 21.21,21.7 19,21.7H14.5" />
+    <path
+        android:fillAlpha="0.5"
+        android:fillColor="@android:color/white"
+        android:pathData="M21.3,13.6H22.3V17.1H21.3Z" />
+    <!-- Portrait screen in front. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.35"
+        android:pathData="M2.8,2H10.9C12.04,2 13,2.96 13,4.1V19.57C13,20.72 12.04,21.67 10.9,21.67H2.8C1.66,21.67 0.7,20.72 0.7,19.57V4.1C0.7,2.96 1.66,2 2.8,2Z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M4.7,2.3H9.1C9.3,2.3 9.5,2.5 9.5,2.7V3C9.5,3.2 9.3,3.4 9.1,3.4H4.7C4.5,3.4 4.3,3.2 4.3,3V2.7C4.3,2.5 4.5,2.3 4.7,2.3Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeWidth="1"
+        android:pathData="M4.2,19.3H9.6" />
+</vector>

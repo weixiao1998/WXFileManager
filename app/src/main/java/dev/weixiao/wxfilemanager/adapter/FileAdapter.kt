@@ -134,9 +134,9 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
 
         private val FileModel.ViewMode.iconSizeDp: Int
             get() = when (this) {
-                FileModel.ViewMode.LIST_SMALL, FileModel.ViewMode.GRID_SMALL -> 36
-                FileModel.ViewMode.LIST_MEDIUM, FileModel.ViewMode.GRID_MEDIUM -> 48
-                FileModel.ViewMode.LIST_LARGE, FileModel.ViewMode.GRID_LARGE -> 64
+                FileModel.ViewMode.LIST_SMALL, FileModel.ViewMode.GRID_SMALL -> 40
+                FileModel.ViewMode.LIST_MEDIUM, FileModel.ViewMode.GRID_MEDIUM -> 56
+                FileModel.ViewMode.LIST_LARGE, FileModel.ViewMode.GRID_LARGE -> 76
             }
 
         /** 公共绑定逻辑：图标、缩略图、点击回调 */
@@ -147,10 +147,10 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
             onItemClick: (FileModel) -> Unit
         ) {
             holder.nameView.text = file.name
+            val isMedia = file.isImage || file.isVideo
             holder.updateIconSize(viewMode)
 
             val iconStyle = resolveIconStyle(file)
-            val isMedia = file.isImage || file.isVideo
             val context = holder.iconView.context
             ViewCompat.setBackgroundTintList(
                 holder.iconView,

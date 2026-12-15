@@ -15,6 +15,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.adapter.FileAdapter
 import dev.weixiao.wxfilemanager.databinding.ActivitySearchBinding
 import dev.weixiao.wxfilemanager.model.FileModel
@@ -70,6 +71,7 @@ class SearchActivity : AppCompatActivity() {
 
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        supportActionBar?.setHomeAsUpIndicator(R.drawable.ic_back)
         supportActionBar?.setDisplayShowTitleEnabled(false)
 
         rootPath = intent.getStringExtra("path") ?: ""
@@ -275,7 +277,7 @@ class SearchActivity : AppCompatActivity() {
 
     private fun showSmbFileOpenDialog(file: FileModel) {
         val sizeStr = android.text.format.Formatter.formatFileSize(this, file.size)
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(file.name)
             .setMessage("此文件类型暂不支持内置打开（大小: $sizeStr）\n是否下载到本地后用其他应用打开？")
             .setPositiveButton("下载并打开") { _, _ ->

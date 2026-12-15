@@ -21,6 +21,7 @@ import androidx.core.view.updatePadding
 import androidx.navigation.NavController
 import androidx.navigation.NavOptions
 import androidx.navigation.findNavController
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.weixiao.wxfilemanager.databinding.ActivityMainBinding
 import dev.weixiao.wxfilemanager.utils.StoragePermission
 import dev.weixiao.wxfilemanager.viewmodel.MainViewModel
@@ -159,7 +160,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showStoragePermissionDenied() {
         permissionDialog?.dismiss()
-        permissionDialog = AlertDialog.Builder(this)
+        permissionDialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.storage_permission_title)
             .setMessage(R.string.storage_permission_denied)
             .setPositiveButton(R.string.storage_permission_open_settings) { _, _ ->

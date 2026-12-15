@@ -70,4 +70,23 @@
     <string name="cache_temp_cleared">临时文件已清理</string>
     <string name="action_clear">清除</string>
     <string name="action_done">完成</string>
+
+    <!-- Viewer controls -->
+    <string name="action_back">返回</string>
+    <string name="action_rotate">旋转</string>
+    <string name="player_previous">上一集</string>
+    <string name="player_next">下一集</string>
+    <string name="player_play_pause">播放或暂停</string>
+    <string name="player_rewind_10">后退 10 秒</string>
+    <string name="player_forward_10">前进 10 秒</string>
+    <string name="player_subtitle">字幕</string>
+    <string name="player_audio">音轨</string>
+    <string name="player_more">更多</string>
+    <string name="player_playlist">播放列表</string>
+    <string name="player_screenshot">截图</string>
+    <string name="player_lock">锁定控制</string>
+    <string name="player_repeat">循环模式</string>
+    <string name="player_rotate">旋转屏幕</string>
+    <string name="player_speed_title">播放速度</string>
+    <string name="player_scale_title">画面比例</string>
 </resources>

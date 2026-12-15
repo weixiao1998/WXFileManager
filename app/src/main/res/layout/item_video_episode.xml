@@ -10,17 +10,19 @@
 
     <FrameLayout
         android:id="@+id/thumbnail_container"
-        android:layout_width="120dp"
-        android:layout_height="68dp"
-        android:background="#333333"
+        android:layout_width="128dp"
+        android:layout_height="72dp"
+        android:background="@drawable/bg_episode_thumbnail"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <ImageView
+        <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/iv_thumbnail"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="centerCrop" />
+            android:background="@drawable/bg_episode_thumbnail"
+            android:scaleType="centerCrop"
+            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.WXThumbnail" />
 
         <TextView
             android:id="@+id/tv_duration"
@@ -39,10 +41,11 @@
 
         <ImageView
             android:id="@+id/iv_playing"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:layout_gravity="center"
-            android:src="@android:drawable/ic_media_play"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_play"
             android:visibility="gone"
             app:tint="@android:color/white" />
     </FrameLayout>
@@ -54,8 +57,8 @@
         android:layout_marginStart="8dp"
         android:ellipsize="end"
         android:maxLines="2"
-        android:textColor="@android:color/white"
-        android:textSize="13sp"
+        android:textColor="@color/viewer_on_surface"
+        android:textSize="14sp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@+id/thumbnail_container"
         app:layout_constraintTop_toTopOf="@+id/thumbnail_container"
@@ -67,8 +70,8 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:layout_marginTop="2dp"
-        android:textColor="#888888"
-        android:textSize="11sp"
+        android:textColor="@color/viewer_on_surface_variant"
+        android:textSize="12sp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@+id/thumbnail_container"
         app:layout_constraintTop_toBottomOf="@+id/tv_name"

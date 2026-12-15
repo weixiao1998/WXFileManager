@@ -8,5 +8,5 @@
     android:minHeight="48dp"
     android:paddingStart="16dp"
     android:paddingEnd="16dp"
-    android:textColor="?android:attr/textColorPrimary"
-    android:textSize="15sp" />
+    android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+    android:textColor="?attr/colorOnSurface" />

@@ -35,6 +35,7 @@ class ImageViewerActivity : AppCompatActivity() {
 
         binding = ActivityImageViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        updateRotateIcon()
 
         // 在根容器上消费 insets，阻止系统栏 insets 影响任何子 View 的布局。
         // 由于系统栏始终隐藏，无需为 top_bar 预留状态栏 padding。
@@ -95,6 +96,11 @@ class ImageViewerActivity : AppCompatActivity() {
         binding.tvProgress.text = if (total > 0) "${position + 1}/$total" else ""
     }
 
+    private fun updateRotateIcon() {
+        val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        binding.btnRotate.setImageResource(if (isPortrait) R.drawable.ic_rotate_p else R.drawable.ic_rotate)
+    }
+
     private fun toggleFullscreen() {
         isFullscreen = !isFullscreen
         setImmersiveMode(isFullscreen)
@@ -127,5 +133,6 @@ class ImageViewerActivity : AppCompatActivity() {
     
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        updateRotateIcon()
     }
 }

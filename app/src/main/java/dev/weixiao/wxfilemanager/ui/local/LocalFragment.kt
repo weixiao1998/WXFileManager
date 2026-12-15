@@ -10,6 +10,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.ui.BaseFileListFragment
 import dev.weixiao.wxfilemanager.utils.FileOpener
@@ -96,7 +97,7 @@ class LocalFragment : BaseFileListFragment() {
 
     private fun showSafPermissionDialog(path: String) {
         permissionDialog?.dismiss()
-        permissionDialog = AlertDialog.Builder(requireContext())
+        permissionDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("需要权限")
             .setMessage("Android 系统限制访问 $path 目录。请在接下来的界面中点击\"使用此文件夹\"并授予权限。")
             .setPositiveButton("去授权") { _, _ ->

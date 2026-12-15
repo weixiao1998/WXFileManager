@@ -1,0 +1,38 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Portrait screen behind, showing the previous orientation. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeAlpha="0.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.35"
+        android:pathData="M2,10.7V2.2C2,1.37 2.67,0.7 3.5,0.7H13.16C13.99,0.7 14.66,1.37 14.66,2.2V10.7" />
+    <path
+        android:fillAlpha="0.5"
+        android:fillColor="@android:color/white"
+        android:pathData="M6.2,1.25H10.4C10.62,1.25 10.8,1.43 10.8,1.65V1.75C10.8,1.97 10.62,2.15 10.4,2.15H6.2C5.98,2.15 5.8,1.97 5.8,1.75V1.65C5.8,1.43 5.98,1.25 6.2,1.25Z" />
+    <!-- Landscape screen in front. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.35"
+        android:pathData="M4.34,10.67H19.66C20.76,10.67 21.66,11.57 21.66,12.67V21C21.66,22.1 20.76,23 19.66,23H4.34C3.24,23 2.34,22.1 2.34,21V12.67C2.34,11.57 3.24,10.67 4.34,10.67Z" />
+    <!-- Home indicator. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeLineCap="round"
+        android:strokeWidth="1"
+        android:pathData="M4.33,14.4V19.3" />
+    <!-- Camera notch on the rotated edge. -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M20.4,15C20.4,14.56 20.76,14.2 21.2,14.2H21.3V19.8H21.2C20.76,19.8 20.4,19.44 20.4,19Z" />
+</vector>

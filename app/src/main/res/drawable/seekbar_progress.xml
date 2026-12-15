@@ -2,7 +2,7 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape>
-            <solid android:color="#4DFFFFFF" />
+            <solid android:color="#33FFFFFF" />
             <corners android:radius="2dp" />
             <size android:height="4dp" />
         </shape>
@@ -10,7 +10,7 @@
     <item android:id="@android:id/secondaryProgress">
         <clip>
             <shape>
-                <solid android:color="#80FFFFFF" />
+                <solid android:color="#66FFFFFF" />
                 <corners android:radius="2dp" />
             </shape>
         </clip>
@@ -18,7 +18,7 @@
     <item android:id="@android:id/progress">
         <clip>
             <shape>
-                <solid android:color="#1E88E5" />
+                <solid android:color="@color/viewer_accent" />
                 <corners android:radius="2dp" />
             </shape>
         </clip>

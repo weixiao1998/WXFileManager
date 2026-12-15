@@ -38,8 +38,11 @@
                 android:id="@+id/btn_back_portrait"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/abc_ic_ab_back_material"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_back"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_back"
                 app:tint="@android:color/white" />
 
             <TextView
@@ -51,6 +54,7 @@
                 android:layout_marginEnd="12dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:textColor="@android:color/white"
                 android:textSize="16sp" />
@@ -73,6 +77,7 @@
                 android:layout_width="32dp"
                 android:layout_height="32dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_play_pause"
                 android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_play_portrait"
@@ -114,7 +119,8 @@
                 android:layout_height="32dp"
                 android:layout_marginStart="6dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_rotate"
+                android:contentDescription="@string/player_rotate"
+                android:src="@drawable/ic_rotate_p"
                 app:tint="@android:color/white" />
         </LinearLayout>
     </FrameLayout>
@@ -124,14 +130,14 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="#0D0D0D"
+        android:background="@color/viewer_background"
         android:visibility="gone"
         tools:visibility="visible">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#1A1A1A"
+            android:background="@color/viewer_surface"
             android:orientation="vertical"
             android:padding="16dp">
 
@@ -139,6 +145,7 @@
                 android:id="@+id/tv_video_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
                 android:textColor="@android:color/white"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -148,21 +155,21 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:textColor="#AAAAAA"
+                android:textColor="@color/viewer_on_surface_variant"
                 android:textSize="13sp" />
         </LinearLayout>
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="#333333" />
+            android:background="@color/viewer_surface_variant" />
 
         <LinearLayout
             android:id="@+id/info_area_portrait"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="#0D0D0D"
+            android:background="@color/viewer_background"
             android:orientation="vertical">
 
             <TextView
@@ -170,6 +177,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:padding="16dp"
+                android:fontFamily="sans-serif-medium"
                 android:textColor="@android:color/white"
                 android:textSize="15sp" />
 
@@ -210,8 +218,11 @@
                 android:id="@+id/btn_back_landscape"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/abc_ic_ab_back_material"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_back"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_back"
                 app:tint="@android:color/white" />
 
             <TextView
@@ -223,6 +234,7 @@
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:textColor="@android:color/white"
                 android:textSize="16sp" />
@@ -231,7 +243,8 @@
                 android:id="@+id/btn_subtitle_landscape"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_subtitle"
                 android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_subtitle"
@@ -241,7 +254,8 @@
                 android:id="@+id/btn_audio_track_landscape"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_audio"
                 android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_audio_track"
@@ -251,7 +265,8 @@
                 android:id="@+id/btn_menu_landscape"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_more"
                 android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_menu"
@@ -260,12 +275,13 @@
 
         <ImageButton
             android:id="@+id/btn_screenshot_landscape"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="start|center_vertical"
-            android:layout_marginStart="8dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="10dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="8dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_screenshot"
+                android:padding="10dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_camera"
             android:visibility="gone"
@@ -273,12 +289,13 @@
 
         <ImageButton
             android:id="@+id/btn_lock_landscape"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="8dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="10dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="8dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_lock"
+                android:padding="10dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_lock_off"
             android:visibility="gone"
@@ -286,31 +303,32 @@
 
         <TextView
             android:id="@+id/tv_seek_hint_landscape"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:background="#80000000"
-            android:paddingStart="20dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="10dp"
-            android:textColor="@android:color/white"
-            android:textSize="22sp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_viewer_pill"
+                android:fontFamily="sans-serif-medium"
+                android:paddingStart="20dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="12dp"
+                android:textColor="@color/viewer_on_surface"
+                android:textSize="22sp"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/tv_speed_hint_landscape"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginBottom="100dp"
-            android:background="#15000000"
-            android:paddingStart="10dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="3dp"
-            android:textColor="#60CCCCCC"
-            android:textSize="12sp"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="100dp"
+                android:background="@drawable/bg_viewer_pill"
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="6dp"
+                android:textColor="@color/viewer_on_surface"
+                android:textSize="13sp"
             android:visibility="gone" />
 
         <LinearLayout
@@ -318,7 +336,7 @@
             android:layout_width="320dp"
             android:layout_height="match_parent"
             android:layout_gravity="end"
-            android:background="#E61A1A1A"
+            android:background="@color/viewer_surface_panel"
             android:clickable="true"
             android:focusable="true"
             android:orientation="vertical"
@@ -339,6 +357,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
                     android:textColor="@android:color/white"
                     android:textSize="16sp"
@@ -348,15 +367,18 @@
                     android:id="@+id/btn_close_playlist_landscape"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/abc_ic_clear_material"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/action_close"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_close"
                     app:tint="@android:color/white" />
             </LinearLayout>
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#333333" />
+                android:background="@color/viewer_surface_variant" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rv_episodes_landscape"
@@ -432,6 +454,7 @@
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/player_rotate"
                         android:padding="8dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_rotate"
@@ -443,6 +466,7 @@
                         android:layout_height="40dp"
                         android:layout_marginStart="8dp"
                         android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/player_repeat"
                         android:padding="8dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_repeat_list"
@@ -460,11 +484,13 @@
                         android:id="@+id/btn_rewind_10_landscape"
                         android:layout_width="32dp"
                         android:layout_height="32dp"
-                        android:background="?android:attr/selectableItemBackgroundBorderless">
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/player_rewind_10">
 
                         <ImageView
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
+                            android:importantForAccessibility="no"
                             android:padding="2dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_rewind_10"
@@ -486,7 +512,8 @@
                         android:layout_height="36dp"
                         android:layout_marginStart="16dp"
                         android:background="?android:attr/selectableItemBackgroundBorderless"
-                        android:padding="6dp"
+                        android:contentDescription="@string/player_previous"
+                        android:padding="0dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_skip_previous"
                         app:tint="@android:color/white" />
@@ -498,6 +525,7 @@
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="16dp"
                         android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/player_play_pause"
                         android:padding="4dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_play"
@@ -509,7 +537,8 @@
                         android:layout_height="36dp"
                         android:layout_marginEnd="16dp"
                         android:background="?android:attr/selectableItemBackgroundBorderless"
-                        android:padding="6dp"
+                        android:contentDescription="@string/player_next"
+                        android:padding="0dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_skip_next"
                         app:tint="@android:color/white" />
@@ -518,11 +547,13 @@
                         android:id="@+id/btn_forward_10_landscape"
                         android:layout_width="32dp"
                         android:layout_height="32dp"
-                        android:background="?android:attr/selectableItemBackgroundBorderless">
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/player_forward_10">
 
                         <ImageView
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
+                            android:importantForAccessibility="no"
                             android:padding="2dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_forward_10"
@@ -563,6 +594,7 @@
                         android:layout_height="40dp"
                         android:layout_marginStart="4dp"
                         android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/player_playlist"
                         android:padding="8dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_playlist"
@@ -579,7 +611,7 @@
         android:layout_gravity="center"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:background="#80000000"
+        android:background="@drawable/bg_viewer_pill"
         android:paddingStart="16dp"
         android:paddingTop="10dp"
         android:paddingEnd="16dp"
@@ -590,6 +622,7 @@
             android:id="@+id/iv_gesture_icon"
             android:layout_width="24dp"
             android:layout_height="24dp"
+            android:importantForAccessibility="no"
             android:src="@drawable/ic_volume_indicator"
             app:tint="@android:color/white" />
 
