@@ -73,6 +73,8 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     private var currentName: String = ""
     private var isSmbFile = false
     private var isLandscape = false
+    /** 竖屏时视频与信息区都需要从状态栏下方开始，避免视频被状态栏遮挡。 */
+    private var portraitTopInset = 0
     private var controlsVisible = false
     private var isControlsLocked = false
 
@@ -226,7 +228,6 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         
         binding = ActivityVlcVideoPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        applyEdgeToEdgeInsets()
         setupBackPressedHandler()
 
         currentName = intent.getStringExtra("name") ?: ""
@@ -236,6 +237,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         currentPath = path
         // 按窗口宽高而不是设备方向判断，兼容大屏多窗口和 Android 16 忽略方向限制的行为。
         isLandscape = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
+        applyEdgeToEdgeInsets()
 
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -266,9 +268,11 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val topInsetChanged = portraitTopInset != safe.top
+            portraitTopInset = safe.top
             binding.videoOverlayPortrait.updatePadding(
                 left = safe.left,
-                top = safe.top,
+                top = 0,
                 right = safe.right
             )
             binding.landscapeContainer.updatePadding(
@@ -282,6 +286,9 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
                 right = safe.right,
                 bottom = safe.bottom
             )
+            if (!isLandscape && topInsetChanged) {
+                applyPortraitLayout()
+            }
             insets
         }
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -825,21 +832,28 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
 
             val videoHeightPx = (200 * resources.displayMetrics.density).toInt()
 
-            val vlcParams = binding.vlcSurfaceView.layoutParams
+            val topInset = portraitTopInset
+            val vlcParams = binding.vlcSurfaceView.layoutParams as FrameLayout.LayoutParams
             vlcParams.height = videoHeightPx
+            vlcParams.topMargin = topInset
             binding.vlcSurfaceView.layoutParams = vlcParams
 
+            val overlayParams = binding.videoOverlayPortrait.layoutParams as FrameLayout.LayoutParams
+            overlayParams.topMargin = topInset
+            binding.videoOverlayPortrait.layoutParams = overlayParams
+
             val infoParams = binding.portraitInfoContainer.layoutParams as FrameLayout.LayoutParams
-            infoParams.height = rootHeight - videoHeightPx
-            infoParams.topMargin = videoHeightPx
+            infoParams.height = (rootHeight - videoHeightPx - topInset).coerceAtLeast(0)
+            infoParams.topMargin = videoHeightPx + topInset
             binding.portraitInfoContainer.layoutParams = infoParams
         }
     }
 
     private fun updateContainerVisibility() {
         if (isLandscape) {
-            val vlcParams = binding.vlcSurfaceView.layoutParams
+            val vlcParams = binding.vlcSurfaceView.layoutParams as FrameLayout.LayoutParams
             vlcParams.height = FrameLayout.LayoutParams.MATCH_PARENT
+            vlcParams.topMargin = 0
             binding.vlcSurfaceView.layoutParams = vlcParams
 
             binding.videoOverlayPortrait.visibility = View.GONE
@@ -853,14 +867,21 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             showControls()
         } else {
             val videoHeightPx = (200 * resources.displayMetrics.density).toInt()
+            val topInset = portraitTopInset
 
-            val vlcParams = binding.vlcSurfaceView.layoutParams
+            val vlcParams = binding.vlcSurfaceView.layoutParams as FrameLayout.LayoutParams
             vlcParams.height = videoHeightPx
+            vlcParams.topMargin = topInset
             binding.vlcSurfaceView.layoutParams = vlcParams
 
+            val overlayParams = binding.videoOverlayPortrait.layoutParams as FrameLayout.LayoutParams
+            overlayParams.topMargin = topInset
+            binding.videoOverlayPortrait.layoutParams = overlayParams
+
             val infoParams = binding.portraitInfoContainer.layoutParams as FrameLayout.LayoutParams
-            infoParams.height = binding.rootContainer.height - videoHeightPx
-            infoParams.topMargin = videoHeightPx
+            infoParams.height =
+                (binding.rootContainer.height - videoHeightPx - topInset).coerceAtLeast(0)
+            infoParams.topMargin = videoHeightPx + topInset
             binding.portraitInfoContainer.layoutParams = infoParams
 
             binding.videoOverlayPortrait.visibility = View.VISIBLE
@@ -1317,7 +1338,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         if (!isLandscape) {
             val videoHeightPx = (200 * resources.displayMetrics.density).toInt()
             val rootViewHeight = binding.rootContainer.height
-            val offsetY = (videoHeightPx / 2f) - (rootViewHeight / 2f)
+            val offsetY = (portraitTopInset + videoHeightPx / 2f) - (rootViewHeight / 2f)
             binding.gestureHintContainer.translationY = offsetY
         } else {
             binding.gestureHintContainer.translationY = 0f
