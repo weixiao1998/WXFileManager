@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Legacy aliases kept for a few layouts and the launcher icon. -->
+    <!-- Legacy toolbar color kept for the text viewer. -->
     <color name="primary">#006A60</color>
-    <color name="background_blue">#0B5F57</color>
 
     <!-- Material 3 color roles (light). -->
     <color name="md_primary">#006A60</color>
