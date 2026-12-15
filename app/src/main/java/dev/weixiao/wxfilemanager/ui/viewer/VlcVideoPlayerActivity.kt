@@ -21,6 +21,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Log
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -30,6 +31,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.RadioGroup
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
@@ -44,6 +46,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +56,9 @@ import org.videolan.libvlc.MediaPlayer
 import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.adapter.VideoEpisodeAdapter
 import dev.weixiao.wxfilemanager.databinding.ActivityVlcVideoPlayerBinding
+import dev.weixiao.wxfilemanager.databinding.DialogTrackOptionsBinding
+import dev.weixiao.wxfilemanager.databinding.ItemTrackOptionBinding
+import dev.weixiao.wxfilemanager.databinding.ItemTrackSectionBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.MediaSidecar
 import dev.weixiao.wxfilemanager.utils.OrientationSupport
@@ -179,6 +185,10 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
 
     private var currentSpuDelay: Long = 0L
     private var currentAudioDelay: Long = 0L
+    private var selectedExternalSubtitle: ExternalTrackSelection? = null
+    private var selectedExternalAudio: ExternalTrackSelection? = null
+    private var embeddedSpuTrackIds: Set<Int>? = null
+    private var embeddedAudioTrackIds: Set<Int>? = null
     private var skipNextResumeReload = false
 
     private enum class RepeatMode { LIST, ONE, RANDOM }
@@ -198,7 +208,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     ) { result ->
         if (result.resultCode == RESULT_OK) {
             result.data?.data?.let { uri ->
-                loadExternalSubtitle(uri.toString())
+                loadExternalSubtitle(uri.toString(), resolveTrackDisplayName(uri))
             }
         }
     }
@@ -208,9 +218,20 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     ) { result ->
         if (result.resultCode == RESULT_OK) {
             result.data?.data?.let { uri ->
-                loadExternalAudioTrack(uri.toString())
+                loadExternalAudioTrack(uri.toString(), resolveTrackDisplayName(uri))
             }
         }
+    }
+
+    private data class ExternalTrackSelection(val name: String, val uri: String)
+
+    private sealed class TrackDialogEntry {
+        data class Section(val title: String) : TrackDialogEntry()
+        data class Option(
+            val title: String,
+            val selected: Boolean,
+            val onSelected: () -> Unit
+        ) : TrackDialogEntry()
     }
 
     companion object {
@@ -985,6 +1006,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun loadVideo(path: String) {
+        resetTrackSelectionState()
         isTsFile = path.endsWith(".ts", ignoreCase = true)
         
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1434,7 +1456,13 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             }
 
             val embeddedTracks = withContext(Dispatchers.Main) {
-                mediaPlayer?.spuTracks?.toList() ?: emptyList()
+                val baseline = embeddedSpuTrackIds
+                mediaPlayer?.spuTracks
+                    ?.toList()
+                    .orEmpty()
+                    .filter { track ->
+                        track.id > 0 && (baseline == null || track.id in baseline)
+                    }
             }
 
             withContext(Dispatchers.Main) {
@@ -1448,50 +1476,158 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         externalSubtitles: List<Pair<String, String>>
     ) {
         val currentSpuTrack = mediaPlayer?.spuTrack ?: -1
+        val currentExternal = selectedExternalSubtitle
+        val entries = mutableListOf<TrackDialogEntry>()
 
-        val items = mutableListOf<String>()
-        val actions = mutableListOf<() -> Unit>()
+        entries += TrackDialogEntry.Option(
+            title = getString(R.string.track_off_subtitle),
+            selected = currentExternal == null && currentSpuTrack <= 0,
+            onSelected = {
+                selectedExternalSubtitle = null
+                mediaPlayer?.setSpuTrack(-1)
+                Toast.makeText(this, "字幕已关闭", Toast.LENGTH_SHORT).show()
+            }
+        )
 
-        val closePrefix = if (currentSpuTrack <= 0) "● " else "  "
-        items.add("${closePrefix}关闭")
-        actions.add {
-            mediaPlayer?.setSpuTrack(-1)
-            Toast.makeText(this, "字幕已关闭", Toast.LENGTH_SHORT).show()
-        }
-
-        for (track in embeddedTracks) {
-            if (track.id <= 0) continue
-            val prefix = if (track.id == currentSpuTrack) "● " else "  "
-            items.add("${prefix}${track.name}")
-            actions.add {
-                mediaPlayer?.setSpuTrack(track.id)
-                Toast.makeText(this, track.name, Toast.LENGTH_SHORT).show()
+        if (embeddedTracks.isNotEmpty()) {
+            entries += TrackDialogEntry.Section(
+                getString(R.string.track_section_embedded_subtitle)
+            )
+            for (track in embeddedTracks) {
+                val label = track.name?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.track_unnamed, track.id)
+                entries += TrackDialogEntry.Option(
+                    title = label,
+                    selected = currentExternal == null && track.id == currentSpuTrack,
+                    onSelected = {
+                        selectedExternalSubtitle = null
+                        mediaPlayer?.setSpuTrack(track.id)
+                        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
         }
 
-        for ((name, uri) in externalSubtitles) {
-            items.add("  $name")
-            actions.add {
-                loadExternalSubtitle(uri)
+        val allExternal = externalSubtitles.toMutableList()
+        currentExternal?.let { selected ->
+            if (allExternal.none { it.second == selected.uri }) {
+                allExternal.add(0, selected.name to selected.uri)
+            }
+        }
+        if (allExternal.isNotEmpty()) {
+            entries += TrackDialogEntry.Section(
+                getString(R.string.track_section_external_subtitle)
+            )
+            for ((name, uri) in allExternal) {
+                entries += TrackDialogEntry.Option(
+                    title = name,
+                    selected = currentExternal?.uri == uri,
+                    onSelected = {
+                        if (currentExternal?.uri != uri) {
+                            loadExternalSubtitle(uri, name)
+                        }
+                    }
+                )
             }
         }
 
-        items.add("手动选择字幕文件")
-        actions.add {
-            openSubtitleFilePicker()
-        }
+        showTrackSelectionDialog(
+            title = getString(R.string.subtitle_select_title),
+            entries = entries,
+            onPickFile = { openSubtitleFilePicker() },
+            onAdjustDelay = { showSubtitleDelayDialog() }
+        )
+    }
 
-        items.add("字幕延迟调整")
-        actions.add {
-            showSubtitleDelayDialog()
-        }
+    private fun showTrackSelectionDialog(
+        title: String,
+        entries: List<TrackDialogEntry>,
+        onPickFile: () -> Unit,
+        onAdjustDelay: () -> Unit
+    ) {
+        val optionsBinding = DialogTrackOptionsBinding.inflate(layoutInflater)
+        optionsBinding.root.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        val radioGroup = optionsBinding.trackRadioGroup
+        val actions = mutableMapOf<Int, () -> Unit>()
+        var initialSelectedId = View.NO_ID
 
-        android.app.AlertDialog.Builder(this)
-            .setTitle("字幕选择")
-            .setItems(items.toTypedArray()) { _, which ->
-                actions[which]()
+        entries.forEach { entry ->
+            when (entry) {
+                is TrackDialogEntry.Section -> {
+                    val section = ItemTrackSectionBinding.inflate(layoutInflater, radioGroup, false)
+                    section.trackSectionTitle.text = entry.title
+                    radioGroup.addView(section.root)
+                }
+                is TrackDialogEntry.Option -> {
+                    val option = ItemTrackOptionBinding.inflate(layoutInflater, radioGroup, false)
+                    val radio = option.trackRadio
+                    radio.id = View.generateViewId()
+                    radio.text = entry.title
+                    radioGroup.addView(option.root)
+                    actions[radio.id] = entry.onSelected
+                    if (entry.selected) {
+                        initialSelectedId = radio.id
+                    }
+                }
             }
-            .show()
+        }
+        if (initialSelectedId != View.NO_ID) {
+            radioGroup.check(initialSelectedId)
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setView(optionsBinding.root)
+            .setNegativeButton(R.string.track_select_file) { _, _ -> onPickFile() }
+            .setNeutralButton(R.string.track_adjust_delay) { _, _ -> onAdjustDelay() }
+            .setPositiveButton(R.string.action_close, null)
+            .create()
+        radioGroup.setOnCheckedChangeListener { _, checkedId ->
+            val action = actions[checkedId] ?: return@setOnCheckedChangeListener
+            action()
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    private fun resolveTrackDisplayName(uri: Uri): String {
+        var displayName: String? = null
+        try {
+            val projection = arrayOf(OpenableColumns.DISPLAY_NAME)
+            contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) {
+                        displayName = cursor.getString(index)?.takeIf { it.isNotBlank() }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to resolve display name for $uri", e)
+        }
+        return displayName ?: uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
+    }
+
+    private fun ensureEmbeddedSpuBaseline() {
+        if (embeddedSpuTrackIds == null) {
+            embeddedSpuTrackIds = mediaPlayer?.spuTracks?.map { it.id }?.toSet().orEmpty()
+        }
+    }
+
+    private fun ensureEmbeddedAudioBaseline() {
+        if (embeddedAudioTrackIds == null) {
+            embeddedAudioTrackIds = mediaPlayer?.audioTracks?.map { it.id }?.toSet().orEmpty()
+        }
+    }
+
+    private fun resetTrackSelectionState() {
+        selectedExternalSubtitle = null
+        selectedExternalAudio = null
+        embeddedSpuTrackIds = null
+        embeddedAudioTrackIds = null
     }
 
     private fun findLocalSubtitles(videoPath: String): List<JFile> {
@@ -1513,10 +1649,12 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         )
     }
 
-    private fun loadExternalSubtitle(uriString: String) {
+    private fun loadExternalSubtitle(uriString: String, displayName: String) {
         val player = mediaPlayer ?: return
+        ensureEmbeddedSpuBaseline()
         val success = player.addSlave(1, uriString, true)
         if (success) {
+            selectedExternalSubtitle = ExternalTrackSelection(displayName, uriString)
             Toast.makeText(this, "字幕已加载", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(this, "字幕加载失败", Toast.LENGTH_SHORT).show()
@@ -1604,7 +1742,13 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             }
 
             val embeddedTracks = withContext(Dispatchers.Main) {
-                mediaPlayer?.audioTracks?.toList() ?: emptyList()
+                val baseline = embeddedAudioTrackIds
+                mediaPlayer?.audioTracks
+                    ?.toList()
+                    .orEmpty()
+                    .filter { track ->
+                        track.id > 0 && (baseline == null || track.id in baseline)
+                    }
             }
 
             withContext(Dispatchers.Main) {
@@ -1618,50 +1762,67 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         externalAudios: List<Pair<String, String>>
     ) {
         val currentAudioTrack = mediaPlayer?.audioTrack ?: -1
+        val currentExternal = selectedExternalAudio
+        val entries = mutableListOf<TrackDialogEntry>()
 
-        val items = mutableListOf<String>()
-        val actions = mutableListOf<() -> Unit>()
+        entries += TrackDialogEntry.Option(
+            title = getString(R.string.track_off_audio),
+            selected = currentExternal == null && currentAudioTrack <= 0,
+            onSelected = {
+                selectedExternalAudio = null
+                mediaPlayer?.setAudioTrack(-1)
+                Toast.makeText(this, "音轨已关闭", Toast.LENGTH_SHORT).show()
+            }
+        )
 
-        val closePrefix = if (currentAudioTrack <= 0) "● " else "  "
-        items.add("${closePrefix}关闭")
-        actions.add {
-            mediaPlayer?.setAudioTrack(-1)
-            Toast.makeText(this, "音轨已关闭", Toast.LENGTH_SHORT).show()
-        }
-
-        for (track in embeddedTracks) {
-            if (track.id <= 0) continue
-            val prefix = if (track.id == currentAudioTrack) "● " else "  "
-            items.add("${prefix}${track.name}")
-            actions.add {
-                mediaPlayer?.setAudioTrack(track.id)
-                Toast.makeText(this, track.name, Toast.LENGTH_SHORT).show()
+        if (embeddedTracks.isNotEmpty()) {
+            entries += TrackDialogEntry.Section(
+                getString(R.string.track_section_embedded_audio)
+            )
+            for (track in embeddedTracks) {
+                val label = track.name?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.track_unnamed, track.id)
+                entries += TrackDialogEntry.Option(
+                    title = label,
+                    selected = currentExternal == null && track.id == currentAudioTrack,
+                    onSelected = {
+                        selectedExternalAudio = null
+                        mediaPlayer?.setAudioTrack(track.id)
+                        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
         }
 
-        for ((name, uri) in externalAudios) {
-            items.add("  $name")
-            actions.add {
-                loadExternalAudioTrack(uri)
+        val allExternal = externalAudios.toMutableList()
+        currentExternal?.let { selected ->
+            if (allExternal.none { it.second == selected.uri }) {
+                allExternal.add(0, selected.name to selected.uri)
+            }
+        }
+        if (allExternal.isNotEmpty()) {
+            entries += TrackDialogEntry.Section(
+                getString(R.string.track_section_external_audio)
+            )
+            for ((name, uri) in allExternal) {
+                entries += TrackDialogEntry.Option(
+                    title = name,
+                    selected = currentExternal?.uri == uri,
+                    onSelected = {
+                        if (currentExternal?.uri != uri) {
+                            loadExternalAudioTrack(uri, name)
+                        }
+                    }
+                )
             }
         }
 
-        items.add("手动选择音轨文件")
-        actions.add {
-            openAudioTrackFilePicker()
-        }
-
-        items.add("音频延迟调整")
-        actions.add {
-            showAudioDelayDialog()
-        }
-
-        android.app.AlertDialog.Builder(this)
-            .setTitle("音轨选择")
-            .setItems(items.toTypedArray()) { _, which ->
-                actions[which]()
-            }
-            .show()
+        showTrackSelectionDialog(
+            title = getString(R.string.audio_track_select_title),
+            entries = entries,
+            onPickFile = { openAudioTrackFilePicker() },
+            onAdjustDelay = { showAudioDelayDialog() }
+        )
     }
 
     private fun findLocalAudioTracks(videoPath: String): List<JFile> {
@@ -1675,10 +1836,12 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             ?: emptyList()
     }
 
-    private fun loadExternalAudioTrack(uriString: String) {
+    private fun loadExternalAudioTrack(uriString: String, displayName: String) {
         val player = mediaPlayer ?: return
+        ensureEmbeddedAudioBaseline()
         val success = player.addSlave(0, uriString, true)
         if (success) {
+            selectedExternalAudio = ExternalTrackSelection(displayName, uriString)
             Toast.makeText(this, "音轨已加载", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(this, "音轨加载失败", Toast.LENGTH_SHORT).show()

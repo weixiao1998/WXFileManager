@@ -10,6 +10,18 @@
     <string name="storage_permission_settings_unavailable">无法打开系统权限设置</string>
     <string name="smb_secure_storage_unavailable">设备安全存储不可用，SMB 密码将不会被保存</string>
     <string name="orientation_controlled_by_system">当前屏幕尺寸下无法强制横竖屏，请旋转设备或调整窗口</string>
+    <string name="subtitle_select_title">字幕选择</string>
+    <string name="audio_track_select_title">音轨选择</string>
+    <string name="track_off_subtitle">关闭字幕</string>
+    <string name="track_off_audio">关闭音轨</string>
+    <string name="track_section_embedded_subtitle">内置字幕</string>
+    <string name="track_section_external_subtitle">外挂字幕</string>
+    <string name="track_section_embedded_audio">内置音轨</string>
+    <string name="track_section_external_audio">外挂音轨</string>
+    <string name="track_select_file">选择文件</string>
+    <string name="track_adjust_delay">延迟调整</string>
+    <string name="action_close">关闭</string>
+    <string name="track_unnamed">轨道 %1$d</string>
 
     <!-- Text Viewer -->
     <string name="text_viewer_loading">加载中…</string>
