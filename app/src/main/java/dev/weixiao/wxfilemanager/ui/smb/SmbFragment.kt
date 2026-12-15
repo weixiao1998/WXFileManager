@@ -46,7 +46,11 @@ class SmbFragment : BaseFileListFragment() {
                 } else {
                     val server = viewModel.servers.value?.find { "${it.user}@${it.host}" == file.name }
                     if (server != null) {
-                        viewModel.connect(server)
+                        if (viewModel.shouldPromptForPassword(server)) {
+                            showConnectDialog(server)
+                        } else {
+                            viewModel.connect(server)
+                        }
                     }
                 }
             }
@@ -217,9 +221,14 @@ class SmbFragment : BaseFileListFragment() {
         }
     }
 
-    private fun showConnectDialog() {
+    private fun showConnectDialog(prefill: SmbServer? = null) {
         connectDialog?.dismiss()
         val dialogBinding = DialogSmbConnectBinding.inflate(layoutInflater)
+        if (prefill != null) {
+            dialogBinding.etHost.setText(prefill.host)
+            dialogBinding.etUser.setText(prefill.user)
+            dialogBinding.etPass.setText(prefill.pass)
+        }
         viewModel.resetConnectionEvent()
         val dialog = AlertDialog.Builder(requireContext())
             .setTitle("连接 SMB 服务器")

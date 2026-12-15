@@ -35,7 +35,7 @@
             android:name=".ui.viewer.VlcVideoPlayerActivity"
             android:configChanges="orientation|screenSize|screenLayout|layoutDirection"
             android:screenOrientation="sensor"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.WXFileManager.VideoPlayer" />
         <activity 
             android:name=".ui.viewer.SearchActivity"

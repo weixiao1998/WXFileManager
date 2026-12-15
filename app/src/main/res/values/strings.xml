@@ -8,6 +8,7 @@
     <string name="storage_permission_title">需要存储权限</string>
     <string name="storage_permission_open_settings">去设置</string>
     <string name="storage_permission_settings_unavailable">无法打开系统权限设置</string>
+    <string name="smb_secure_storage_unavailable">设备安全存储不可用，SMB 密码将不会被保存</string>
 
     <!-- Text Viewer -->
     <string name="text_viewer_loading">加载中…</string>

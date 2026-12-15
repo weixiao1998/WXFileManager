@@ -61,6 +61,7 @@ dependencies {
     
     // Image Loading
     implementation(libs.glide)
+    annotationProcessor(libs.glide.compiler)
     
     // Video Playback
     implementation(libs.libvlc.all)

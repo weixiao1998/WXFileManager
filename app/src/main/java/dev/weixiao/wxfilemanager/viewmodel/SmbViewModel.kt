@@ -15,29 +15,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.model.SmbServer
+import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.utils.SecurePrefs
 import dev.weixiao.wxfilemanager.utils.SmbManager
 
 class SmbViewModel(application: Application) : AndroidViewModel(application), FileListViewModel {
 
     private val prefs = SecurePrefs.get(application)
+    private val persistPasswords = SecurePrefs.isEncrypted(application)
     private val gson = Gson()
-
-    init {
-        migrateLegacyPlainPrefs(application)
-        loadSavedServers()
-        updateBreadcrumbs("", null)
-
-        // Try to restore last connection if it was active
-        val lastHost = prefs.getString("last_host", null)
-        val lastUser = prefs.getString("last_user", null)
-        val lastPass = prefs.getString("last_pass", null)
-        val lastShare = prefs.getString("last_share", null)
-
-        if (lastHost != null && lastUser != null && lastPass != null) {
-            connect(lastHost, lastUser, lastPass, lastShare)
-        }
-    }
 
     /**
      * 旧版本将 SMB 密码以明文形式存放在 "smb_servers" 这一普通 SharedPreferences 中，
@@ -49,7 +35,13 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
         prefs.edit {
             legacy.all.forEach { (key, value) ->
                 when (value) {
-                    is String -> putString(key, value)
+                    is String -> when {
+                        !persistPasswords && key == "last_pass" -> Unit
+                        !persistPasswords && key == "server_list" -> {
+                            sanitizeServerListJson(value)?.let { putString(key, it) }
+                        }
+                        else -> putString(key, value)
+                    }
                     is Int -> putInt(key, value)
                     is Long -> putLong(key, value)
                     is Float -> putFloat(key, value)
@@ -58,6 +50,16 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
             }
         }
         legacy.edit { clear() }
+    }
+
+    private fun sanitizeServerListJson(json: String): String? {
+        val type = object : TypeToken<List<SmbServer>>() {}.type
+        return runCatching {
+            val servers: List<SmbServer>? = gson.fromJson(json, type)
+            gson.toJson(servers.orEmpty().map { it.copy(pass = "") })
+        }.onFailure {
+            Log.w(TAG, "Failed to sanitize legacy SMB server list", it)
+        }.getOrNull()
     }
 
     enum class ViewState {
@@ -108,6 +110,29 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
     override val viewMode: LiveData<FileModel.ViewMode> = _viewMode
 
+    init {
+        migrateLegacyPlainPrefs(application)
+        loadSavedServers()
+        updateBreadcrumbs("", null)
+
+        if (!persistPasswords) {
+            prefs.edit { remove("last_pass") }
+            _errorMessage.value = getApplication<Application>().getString(
+                R.string.smb_secure_storage_unavailable
+            )
+        }
+
+        // Try to restore last connection if it was active
+        val lastHost = prefs.getString("last_host", null)
+        val lastUser = prefs.getString("last_user", null)
+        val lastPass = if (persistPasswords) prefs.getString("last_pass", null) else null
+        val lastShare = prefs.getString("last_share", null)
+
+        if (lastHost != null && lastUser != null && lastPass != null) {
+            connect(lastHost, lastUser, lastPass, lastShare)
+        }
+    }
+
     fun resetConnectionEvent() {
         _connectSuccess.value = false
     }
@@ -118,7 +143,11 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
         val json = prefs.getString("server_list", null)
         val serverList: List<SmbServer> = if (json != null) {
             val type = object : TypeToken<List<SmbServer>>() {}.type
-            gson.fromJson(json, type)
+            runCatching {
+                gson.fromJson<List<SmbServer>>(json, type) ?: emptyList()
+            }.onFailure {
+                Log.w(TAG, "Failed to parse saved SMB servers", it)
+            }.getOrDefault(emptyList())
         } else {
             emptyList()
         }
@@ -127,12 +156,19 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
 
     fun saveServer(server: SmbServer) {
         val current = _servers.value?.toMutableList() ?: mutableListOf()
-        if (current.none { it.host == server.host && it.user == server.user }) {
-            current.add(server)
-            _servers.value = current
-            prefs.edit().putString("server_list", gson.toJson(current)).apply()
+        val stored = if (persistPasswords) server else server.copy(pass = "")
+        val index = current.indexOfFirst { it.host == stored.host && it.user == stored.user }
+        if (index >= 0) {
+            current[index] = stored
+        } else {
+            current.add(stored)
         }
+        _servers.value = current
+        prefs.edit().putString("server_list", gson.toJson(current)).apply()
     }
+
+    fun shouldPromptForPassword(server: SmbServer): Boolean =
+        !persistPasswords && server.pass.isEmpty()
 
     fun connect(server: SmbServer) {
         connect(server.host, server.user, server.pass, null)
@@ -154,8 +190,8 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
                     prefs.edit().apply {
                         putString("last_host", host)
                         putString("last_user", user)
-                        putString("last_pass", pass)
                         putString("last_share", share)
+                        if (persistPasswords) putString("last_pass", pass) else remove("last_pass")
                     }.apply()
 
                     if (share != null) {

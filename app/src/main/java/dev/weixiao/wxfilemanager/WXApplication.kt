@@ -7,10 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import dev.weixiao.wxfilemanager.model.FileModel
-import dev.weixiao.wxfilemanager.utils.SmbModelLoader
 import java.io.File
-import java.io.InputStream
 
 class WXApplication : Application() {
 
@@ -25,13 +22,6 @@ class WXApplication : Application() {
 
         ensureCachePrivacy()
         autoClearCache()
-
-        // Manually register SMB loader for Glide to bypass annotation processor issues in AGP 9.1
-        Glide.get(this).registry.append(
-            FileModel::class.java,
-            InputStream::class.java,
-            SmbModelLoader.Factory(this)
-        )
     }
 
     /**

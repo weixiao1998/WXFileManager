@@ -591,24 +591,6 @@ object SmbManager {
         }
     }
 
-    private val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa", "sub", "idx", "smi", "scc")
-
-    private val AUDIO_TRACK_EXTENSIONS = setOf(
-        "mp3", "aac", "ac3", "eac3", "dts", "dtshd", "flac", "m4a", "wav",
-        "ogg", "opus", "mka", "alac", "ape", "wma"
-    )
-
-    private fun mediaRelevance(videoBaseName: String, candidateBaseName: String): Int {
-        val video = videoBaseName.lowercase()
-        val candidate = candidateBaseName.lowercase()
-        return when {
-            video == candidate -> 3
-            candidate.startsWith(video) || video.startsWith(candidate) -> 2
-            candidate.contains(video) || video.contains(candidate) -> 1
-            else -> 0
-        }
-    }
-
     suspend fun findSubtitles(videoPath: String): List<FileModel> = withContext(Dispatchers.IO) {
         if (!ensureConnected()) return@withContext emptyList()
         val share = diskShare ?: return@withContext emptyList()
@@ -621,7 +603,7 @@ object SmbManager {
             // Show.S01E01.1080p.mkv 找不到 Show.S01E01.chs.srt 这类常见命名。
             share.list(parentPath)
                 .filter { fileInfo ->
-                    fileInfo.fileName.substringAfterLast('.', "").lowercase() in SUBTITLE_EXTENSIONS
+                    fileInfo.fileName.substringAfterLast('.', "").lowercase() in MediaSidecar.SUBTITLE_EXTENSIONS
                 }
                 .map { fileInfo ->
                     val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
@@ -637,7 +619,7 @@ object SmbManager {
                 }
                 .sortedWith(
                     compareByDescending<FileModel> {
-                        mediaRelevance(videoBaseName, it.name.substringBeforeLast('.'))
+                        MediaSidecar.relevance(videoBaseName, it.name.substringBeforeLast('.'))
                     }.thenBy { it.name.lowercase() }
                 )
         } catch (e: Exception) {
@@ -655,7 +637,7 @@ object SmbManager {
 
             share.list(parentPath)
                 .filter { fileInfo ->
-                    fileInfo.fileName.substringAfterLast('.', "").lowercase() in AUDIO_TRACK_EXTENSIONS
+                    fileInfo.fileName.substringAfterLast('.', "").lowercase() in MediaSidecar.AUDIO_TRACK_EXTENSIONS
                 }
                 .map { fileInfo ->
                     val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
@@ -671,7 +653,7 @@ object SmbManager {
                 }
                 .sortedWith(
                     compareByDescending<FileModel> {
-                        mediaRelevance(videoBaseName, it.name.substringBeforeLast('.'))
+                        MediaSidecar.relevance(videoBaseName, it.name.substringBeforeLast('.'))
                     }.thenBy { it.name.lowercase() }
                 )
         } catch (e: Exception) {

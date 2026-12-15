@@ -50,6 +50,7 @@ import dev.weixiao.wxfilemanager.adapter.VideoEpisodeAdapter
 import dev.weixiao.wxfilemanager.databinding.ActivityVlcVideoPlayerBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.SafManager
+import dev.weixiao.wxfilemanager.utils.MediaSidecar
 import dev.weixiao.wxfilemanager.utils.SmbManager
 import java.io.File as JFile
 import java.text.SimpleDateFormat
@@ -206,11 +207,6 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "VlcVideoPlayer"
-        private val SUBTITLE_EXTENSIONS = listOf("srt", "vtt", "ass", "ssa", "sub", "idx", "smi", "scc")
-        private val AUDIO_EXTENSIONS = listOf(
-            "mp3", "aac", "ac3", "eac3", "dts", "dtshd", "flac", "m4a", "wav",
-            "ogg", "opus", "mka", "alac", "ape", "wma"
-        )
     }
     
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1434,24 +1430,16 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         val videoBaseName = videoFile.nameWithoutExtension
 
         return parentDir.listFiles()
-            ?.filter { it.isFile && SUBTITLE_EXTENSIONS.contains(it.extension.lowercase()) }
+            ?.filter { it.isFile && MediaSidecar.SUBTITLE_EXTENSIONS.contains(it.extension.lowercase()) }
             ?.let { sortByMediaRelevance(it, videoBaseName) }
             ?: emptyList()
     }
 
     private fun sortByMediaRelevance(files: List<JFile>, videoBaseName: String): List<JFile> {
-        val video = videoBaseName.lowercase()
-        fun score(file: JFile): Int {
-            val candidate = file.nameWithoutExtension.lowercase()
-            return when {
-                candidate == video -> 3
-                candidate.startsWith(video) || video.startsWith(candidate) -> 2
-                candidate.contains(video) || video.contains(candidate) -> 1
-                else -> 0
-            }
-        }
         return files.sortedWith(
-            compareByDescending<JFile> { score(it) }.thenBy { it.name.lowercase() }
+            compareByDescending<JFile> {
+                MediaSidecar.relevance(videoBaseName, it.nameWithoutExtension)
+            }.thenBy { it.name.lowercase() }
         )
     }
 
@@ -1612,7 +1600,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         val videoBaseName = videoFile.nameWithoutExtension
 
         return parentDir.listFiles()
-            ?.filter { it.isFile && AUDIO_EXTENSIONS.contains(it.extension.lowercase()) }
+            ?.filter { it.isFile && MediaSidecar.AUDIO_TRACK_EXTENSIONS.contains(it.extension.lowercase()) }
             ?.let { sortByMediaRelevance(it, videoBaseName) }
             ?: emptyList()
     }
