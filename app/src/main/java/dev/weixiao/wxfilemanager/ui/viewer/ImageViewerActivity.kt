@@ -2,19 +2,22 @@ package dev.weixiao.wxfilemanager.ui.viewer
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.os.Build
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
+import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.viewpager2.widget.ViewPager2
+import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.adapter.ImagePagerAdapter
 import dev.weixiao.wxfilemanager.databinding.ActivityImageViewerBinding
 import dev.weixiao.wxfilemanager.model.FileModel
+import dev.weixiao.wxfilemanager.utils.OrientationSupport
 
 class ImageViewerActivity : AppCompatActivity() {
 
@@ -24,11 +27,11 @@ class ImageViewerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         supportActionBar?.hide()
-
-        // 必须在 setContentView 之前调用，让窗口内容延伸到系统栏背后，
-        // 避免系统栏显示/隐藏时根视图被重新布局导致图片位置抖动
-        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         binding = ActivityImageViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -61,6 +64,14 @@ class ImageViewerActivity : AppCompatActivity() {
         })
 
         binding.btnRotate.setOnClickListener {
+            if (!OrientationSupport.canOverrideOrientation(this)) {
+                Toast.makeText(
+                    this,
+                    R.string.orientation_controlled_by_system,
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@setOnClickListener
+            }
             requestedOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             } else {
@@ -94,6 +105,8 @@ class ImageViewerActivity : AppCompatActivity() {
         // 避免系统栏显隐导致图片位置变动
         val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        windowInsetsController.isAppearanceLightStatusBars = false
+        windowInsetsController.isAppearanceLightNavigationBars = false
         windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
 
         isFullscreen = enable

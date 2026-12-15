@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -31,12 +32,16 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +54,9 @@ import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.adapter.VideoEpisodeAdapter
 import dev.weixiao.wxfilemanager.databinding.ActivityVlcVideoPlayerBinding
 import dev.weixiao.wxfilemanager.model.FileModel
-import dev.weixiao.wxfilemanager.utils.SafManager
 import dev.weixiao.wxfilemanager.utils.MediaSidecar
+import dev.weixiao.wxfilemanager.utils.OrientationSupport
+import dev.weixiao.wxfilemanager.utils.SafManager
 import dev.weixiao.wxfilemanager.utils.SmbManager
 import java.io.File as JFile
 import java.text.SimpleDateFormat
@@ -211,11 +217,16 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         
         supportActionBar?.hide()
         
         binding = ActivityVlcVideoPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        applyEdgeToEdgeInsets()
         setupBackPressedHandler()
 
         currentName = intent.getStringExtra("name") ?: ""
@@ -223,7 +234,8 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         isSmbFile = intent.getBooleanExtra("isSmb", false)
 
         currentPath = path
-        isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // 按窗口宽高而不是设备方向判断，兼容大屏多窗口和 Android 16 忽略方向限制的行为。
+        isLandscape = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
 
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -247,6 +259,35 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         updateContainerVisibility()
 
         loadVideo(path)
+    }
+
+    private fun applyEdgeToEdgeInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            binding.videoOverlayPortrait.updatePadding(
+                left = safe.left,
+                top = safe.top,
+                right = safe.right
+            )
+            binding.landscapeContainer.updatePadding(
+                left = safe.left,
+                top = safe.top,
+                right = safe.right,
+                bottom = safe.bottom
+            )
+            binding.portraitInfoContainer.updatePadding(
+                left = safe.left,
+                right = safe.right,
+                bottom = safe.bottom
+            )
+            insets
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
     }
     
     private fun setupBackPressedHandler() {
@@ -1333,6 +1374,14 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     }
     
     private fun toggleOrientation() {
+        if (!OrientationSupport.canOverrideOrientation(this)) {
+            Toast.makeText(
+                this,
+                R.string.orientation_controlled_by_system,
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         requestedOrientation = if (isLandscape) {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         } else {
@@ -1973,7 +2022,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        isLandscape = newConfig.screenWidthDp > newConfig.screenHeightDp
         updateContainerVisibility()
         if (!isLandscape) {
             applyPortraitLayout()

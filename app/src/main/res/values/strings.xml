@@ -9,6 +9,7 @@
     <string name="storage_permission_open_settings">去设置</string>
     <string name="storage_permission_settings_unavailable">无法打开系统权限设置</string>
     <string name="smb_secure_storage_unavailable">设备安全存储不可用，SMB 密码将不会被保存</string>
+    <string name="orientation_controlled_by_system">当前屏幕尺寸下无法强制横竖屏，请旋转设备或调整窗口</string>
 
     <!-- Text Viewer -->
     <string name="text_viewer_loading">加载中…</string>

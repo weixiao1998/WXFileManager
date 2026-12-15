@@ -16,7 +16,7 @@
 |------|------|
 | **开发语言** | Kotlin |
 | **最低 SDK** | Android 7.0 (API 24) |
-| **目标 SDK** | Android 14 (API 34) |
+| **目标 SDK** | Android 16 (API 36) |
 | **UI 框架** | Android View + Material Design |
 | **导航** | Navigation Component |
 | **图片加载** | Glide |

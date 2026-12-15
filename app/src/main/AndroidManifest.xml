@@ -39,10 +39,12 @@
             android:theme="@style/Theme.WXFileManager.VideoPlayer" />
         <activity 
             android:name=".ui.viewer.SearchActivity"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WXFileManager.NoActionBar" />
         <activity
             android:name=".ui.viewer.TextViewerActivity"
             android:configChanges="orientation|screenSize|screenLayout|layoutDirection"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WXFileManager.NoActionBar" />
 
         <provider
