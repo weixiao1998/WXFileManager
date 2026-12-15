@@ -2,8 +2,19 @@
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#757575"
-        android:pathData="M4,11h5V5H4v6zm0,7h5v-6H4v6zm6,0h5v-6h-5v6zm6,0h5v-6h-5v6zm-6,-7h5V5h-5v6zm6,-6v6h5V5h-5z"/>
+    android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="0.82"
+        android:scaleY="0.82">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="@android:color/white"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.8"
+            android:pathData="M5,5H9.5V9.5H5Z M14.5,5H19V9.5H14.5Z M5,14.5H9.5V19H5Z M14.5,14.5H19V19H14.5Z" />
+    </group>
 </vector>

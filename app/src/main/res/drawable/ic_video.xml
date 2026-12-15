@@ -4,7 +4,20 @@
     android:viewportWidth="24"
     android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M17,10.5V7c0,-0.55 -0.45,-1 -1,-1H4c-0.55,0 -1,0.45 -1,1v10c0,0.55 0.45,1 1,1h12c0.55,0 1,-0.45 1,-1v-3.5l4,4v-11l-4,4z"/>
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="0.82"
+        android:scaleY="0.82">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="@android:color/white"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.8"
+            android:pathData="M5,5.5H19C19.83,5.5 20.5,6.17 20.5,7V17C20.5,17.83 19.83,18.5 19,18.5H5C4.17,18.5 3.5,17.83 3.5,17V7C3.5,6.17 4.17,5.5 5,5.5Z" />
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M10.2,8.8L15.2,12L10.2,15.2Z" />
+    </group>
 </vector>

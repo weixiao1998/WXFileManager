@@ -39,4 +39,35 @@
     <string name="text_viewer_encoding">字符编码</string>
     <string name="text_viewer_encoding_auto">自动检测</string>
     <string name="text_viewer_charset_label">当前编码：%1$s</string>
+
+    <!-- Empty states -->
+    <string name="empty_state_title">这里还没有文件</string>
+    <string name="empty_state_subtitle">换个位置看看，或检查访问权限</string>
+    <string name="search_empty_title">未找到相关文件</string>
+    <string name="search_empty_subtitle">试试其他关键词或检查搜索范围</string>
+
+    <!-- View settings -->
+    <string name="view_settings_title">视图与排序</string>
+    <string name="view_settings_mode">显示方式</string>
+    <string name="view_mode_list">列表</string>
+    <string name="view_mode_grid">网格</string>
+    <string name="view_settings_size">图标大小</string>
+    <string name="icon_size_small">小</string>
+    <string name="icon_size_medium">中</string>
+    <string name="icon_size_large">大</string>
+    <string name="view_settings_sort">排序方式</string>
+    <string name="sort_name_asc">名称 A → Z</string>
+    <string name="sort_name_desc">名称 Z → A</string>
+    <string name="sort_date_desc">日期 新 → 旧</string>
+    <string name="sort_date_asc">日期 旧 → 新</string>
+    <string name="sort_size_desc">大小 大 → 小</string>
+    <string name="sort_size_asc">大小 小 → 大</string>
+    <string name="view_settings_cache">缓存</string>
+    <string name="cache_thumbnail_size">缩略图缓存：%1$s</string>
+    <string name="cache_temp_size">临时文件：%1$s</string>
+    <string name="cache_calculating">计算中…</string>
+    <string name="cache_thumbnail_cleared">缩略图缓存已清理</string>
+    <string name="cache_temp_cleared">临时文件已清理</string>
+    <string name="action_clear">清除</string>
+    <string name="action_done">完成</string>
 </resources>

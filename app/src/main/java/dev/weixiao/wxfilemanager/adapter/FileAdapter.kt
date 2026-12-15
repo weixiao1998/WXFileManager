@@ -1,11 +1,15 @@
 package dev.weixiao.wxfilemanager.adapter
 
+import android.content.res.ColorStateList
 import android.text.format.Formatter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -130,9 +134,9 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
 
         private val FileModel.ViewMode.iconSizeDp: Int
             get() = when (this) {
-                FileModel.ViewMode.LIST_SMALL, FileModel.ViewMode.GRID_SMALL -> 32
+                FileModel.ViewMode.LIST_SMALL, FileModel.ViewMode.GRID_SMALL -> 36
                 FileModel.ViewMode.LIST_MEDIUM, FileModel.ViewMode.GRID_MEDIUM -> 48
-                FileModel.ViewMode.LIST_LARGE, FileModel.ViewMode.GRID_LARGE -> 72
+                FileModel.ViewMode.LIST_LARGE, FileModel.ViewMode.GRID_LARGE -> 64
             }
 
         /** 公共绑定逻辑：图标、缩略图、点击回调 */
@@ -145,20 +149,36 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
             holder.nameView.text = file.name
             holder.updateIconSize(viewMode)
 
+            val iconStyle = resolveIconStyle(file)
+            val isMedia = file.isImage || file.isVideo
+            val context = holder.iconView.context
+            ViewCompat.setBackgroundTintList(
+                holder.iconView,
+                ColorStateList.valueOf(ContextCompat.getColor(context, iconStyle.containerColorRes))
+            )
+            if (isMedia) {
+                // 缩略图不要被 image tint 染色，占位图标使用矢量自带的主题色。
+                ImageViewCompat.setImageTintList(holder.iconView, null)
+            } else {
+                ImageViewCompat.setImageTintList(
+                    holder.iconView,
+                    ColorStateList.valueOf(ContextCompat.getColor(context, iconStyle.contentColorRes))
+                )
+            }
+
             // 先取消上一次的 Glide 请求，避免回收的 ImageView 显示旧缩略图
             Glide.with(holder.iconView).clear(holder.iconView)
 
-            val iconRes = resolveIconRes(file)
-            if (file.isImage || file.isVideo) {
+            if (isMedia) {
                 val loadModel: Any = if (file.isSmb) file else file.path
                 Glide.with(holder.iconView)
                     .load(loadModel)
-                    .placeholder(iconRes)
-                    .error(iconRes)
+                    .placeholder(iconStyle.iconRes)
+                    .error(iconStyle.iconRes)
                     .centerCrop()
                     .into(holder.iconView)
             } else {
-                holder.iconView.setImageResource(iconRes)
+                holder.iconView.setImageResource(iconStyle.iconRes)
             }
 
             holder.itemView.setOnClickListener { onItemClick(file) }
@@ -170,12 +190,12 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
                     val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
                         .format(Date(file.lastModified))
                     val sizeStr = if (file.isDirectory) "文件夹"
-                    else Formatter.formatFileSize(binding.root.context, file.size)
-                    binding.fileInfo.text = "$date | $sizeStr"
+                    else Formatter.formatShortFileSize(binding.root.context, file.size)
+                    binding.fileInfo.text = "$date · $sizeStr"
                     binding.fileInfo.visibility = View.VISIBLE
                 }
                 FileModel.ItemType.SERVER -> {
-                    binding.fileInfo.text = "SMB 服务器 | ${file.path}"
+                    binding.fileInfo.text = "SMB 服务器 · ${file.path}"
                     binding.fileInfo.visibility = View.VISIBLE
                 }
                 FileModel.ItemType.SHARE -> {
@@ -188,16 +208,69 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
             }
         }
 
-        private fun resolveIconRes(file: FileModel): Int = when {
-            file.itemType == FileModel.ItemType.SERVER -> R.drawable.ic_server
-            file.itemType == FileModel.ItemType.SHARE -> R.drawable.ic_folder
-            file.itemType == FileModel.ItemType.ADD_BUTTON -> R.drawable.ic_add
-            file.isDirectory -> R.drawable.ic_folder
-            file.isImage -> R.drawable.ic_image
-            file.isVideo ||
-                file.name.lowercase(Locale.getDefault()).endsWith(".avi") ||
-                file.name.lowercase(Locale.getDefault()).endsWith(".wmv") -> R.drawable.ic_video
-            else -> R.drawable.ic_file
+        private data class FileIconStyle(
+            val iconRes: Int,
+            val containerColorRes: Int,
+            val contentColorRes: Int
+        )
+
+        private fun resolveIconStyle(file: FileModel): FileIconStyle = when {
+            file.itemType == FileModel.ItemType.SERVER -> style(
+                R.drawable.ic_server,
+                R.color.file_icon_server_container,
+                R.color.file_icon_server_content
+            )
+            file.itemType == FileModel.ItemType.SHARE -> folderStyle()
+            file.itemType == FileModel.ItemType.ADD_BUTTON -> style(
+                R.drawable.ic_add,
+                R.color.md_primary,
+                R.color.md_on_primary
+            )
+            file.isDirectory -> folderStyle()
+            file.isImage -> style(
+                R.drawable.ic_image,
+                R.color.file_icon_image_container,
+                R.color.file_icon_image_content
+            )
+            file.isVideo -> style(
+                R.drawable.ic_video,
+                R.color.file_icon_video_container,
+                R.color.file_icon_video_content
+            )
+            file.isAudio -> style(
+                R.drawable.ic_audio,
+                R.color.file_icon_audio_container,
+                R.color.file_icon_audio_content
+            )
+            file.isArchive -> style(
+                R.drawable.ic_archive,
+                R.color.file_icon_archive_container,
+                R.color.file_icon_archive_content
+            )
+            file.isApk -> style(
+                R.drawable.ic_apk,
+                R.color.file_icon_apk_container,
+                R.color.file_icon_apk_content
+            )
+            file.isText -> style(
+                R.drawable.ic_text,
+                R.color.file_icon_text_container,
+                R.color.file_icon_text_content
+            )
+            else -> style(
+                R.drawable.ic_file,
+                R.color.file_icon_file_container,
+                R.color.file_icon_file_content
+            )
         }
+
+        private fun folderStyle() = style(
+            R.drawable.ic_folder,
+            R.color.file_icon_folder_container,
+            R.color.file_icon_folder_content
+        )
+
+        private fun style(iconRes: Int, containerColorRes: Int, contentColorRes: Int) =
+            FileIconStyle(iconRes, containerColorRes, contentColorRes)
     }
 }

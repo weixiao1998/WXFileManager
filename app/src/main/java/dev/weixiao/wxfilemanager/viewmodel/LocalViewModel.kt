@@ -150,6 +150,8 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
         applyFilterAndSort()
     }
 
+    override fun getSortMode(): FileModel.SortMode = currentSortMode
+
     override fun setViewMode(mode: FileModel.ViewMode) {
         _viewMode.value = mode
     }

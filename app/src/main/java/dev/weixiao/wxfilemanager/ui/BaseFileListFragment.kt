@@ -5,9 +5,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -17,10 +17,11 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.adapter.FileAdapter
-import dev.weixiao.wxfilemanager.databinding.DialogViewSettingsBinding
 import dev.weixiao.wxfilemanager.databinding.FragmentFileListBinding
+import dev.weixiao.wxfilemanager.databinding.SheetViewSettingsBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.ui.viewer.ImageViewerActivity
 import dev.weixiao.wxfilemanager.ui.viewer.SearchActivity
@@ -38,7 +39,7 @@ abstract class BaseFileListFragment : Fragment() {
     protected val binding get() = _binding!!
     protected lateinit var adapter: FileAdapter
     private val loadingRunnable = Runnable { binding.loadingIndicator.visibility = View.VISIBLE }
-    private var viewSettingsDialog: AlertDialog? = null
+    private var viewSettingsDialog: BottomSheetDialog? = null
     protected val scrollPositions = mutableMapOf<String, Int>()
 
     protected abstract val fileListViewModel: FileListViewModel
@@ -160,56 +161,73 @@ abstract class BaseFileListFragment : Fragment() {
 
     fun showViewSettingsDialog() {
         viewSettingsDialog?.dismiss()
-        val dialogView = DialogViewSettingsBinding.inflate(layoutInflater)
-        val dialog = AlertDialog.Builder(requireContext())
-            .setView(dialogView.root)
-            .create()
+        val dialogView = SheetViewSettingsBinding.inflate(layoutInflater)
+        val dialog = BottomSheetDialog(requireContext())
+        dialog.setContentView(dialogView.root)
+        dialog.behavior.skipCollapsed = true
 
-        when (fileListViewModel.viewMode.value) {
-            FileModel.ViewMode.LIST_SMALL -> dialogView.chipListSmall.isChecked = true
-            FileModel.ViewMode.LIST_MEDIUM -> dialogView.chipListMedium.isChecked = true
-            FileModel.ViewMode.LIST_LARGE -> dialogView.chipListLarge.isChecked = true
-            FileModel.ViewMode.GRID_SMALL -> dialogView.chipGridSmall.isChecked = true
-            FileModel.ViewMode.GRID_MEDIUM -> dialogView.chipGridMedium.isChecked = true
-            FileModel.ViewMode.GRID_LARGE -> dialogView.chipGridLarge.isChecked = true
-            else -> {}
+        val initialMode = fileListViewModel.viewMode.value ?: FileModel.ViewMode.LIST_MEDIUM
+        var isGrid = initialMode.name.startsWith("GRID")
+        var size = when (initialMode) {
+            FileModel.ViewMode.LIST_SMALL, FileModel.ViewMode.GRID_SMALL -> 0
+            FileModel.ViewMode.LIST_MEDIUM, FileModel.ViewMode.GRID_MEDIUM -> 1
+            else -> 2
         }
 
-        val viewModeListener = com.google.android.material.chip.ChipGroup.OnCheckedStateChangeListener { group, checkedIds ->
-            val checkedId = checkedIds.firstOrNull() ?: return@OnCheckedStateChangeListener
-            if (group == dialogView.chipGroupViewList) {
-                dialogView.chipGroupViewGrid.clearCheck()
-            } else {
-                dialogView.chipGroupViewList.clearCheck()
-            }
-            val mode = when (checkedId) {
-                R.id.chip_list_small -> FileModel.ViewMode.LIST_SMALL
-                R.id.chip_list_medium -> FileModel.ViewMode.LIST_MEDIUM
-                R.id.chip_list_large -> FileModel.ViewMode.LIST_LARGE
-                R.id.chip_grid_small -> FileModel.ViewMode.GRID_SMALL
-                R.id.chip_grid_medium -> FileModel.ViewMode.GRID_MEDIUM
-                R.id.chip_grid_large -> FileModel.ViewMode.GRID_LARGE
-                else -> null
-            }
-            mode?.let { fileListViewModel.setViewMode(it) }
+        if (isGrid) {
+            dialogView.btnViewGrid.isChecked = true
+        } else {
+            dialogView.btnViewList.isChecked = true
+        }
+        when (size) {
+            0 -> dialogView.btnSizeSmall.isChecked = true
+            1 -> dialogView.btnSizeMedium.isChecked = true
+            else -> dialogView.btnSizeLarge.isChecked = true
         }
 
-        dialogView.chipGroupViewList.setOnCheckedStateChangeListener(viewModeListener)
-        dialogView.chipGroupViewGrid.setOnCheckedStateChangeListener(viewModeListener)
-
-        dialogView.chipGroupSort.setOnCheckedStateChangeListener { _, checkedIds ->
-            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
-            val sort = when (checkedId) {
-                R.id.chip_sort_name_asc -> FileModel.SortMode.NAME_ASC
-                R.id.chip_sort_name_desc -> FileModel.SortMode.NAME_DESC
-                R.id.chip_sort_date_desc -> FileModel.SortMode.DATE_DESC
-                R.id.chip_sort_date_asc -> FileModel.SortMode.DATE_ASC
-                R.id.chip_sort_size_desc -> FileModel.SortMode.SIZE_DESC
-                R.id.chip_sort_size_asc -> FileModel.SortMode.SIZE_ASC
-                else -> null
+        fun applyViewMode() {
+            val mode = when (size) {
+                0 -> if (isGrid) FileModel.ViewMode.GRID_SMALL else FileModel.ViewMode.LIST_SMALL
+                1 -> if (isGrid) FileModel.ViewMode.GRID_MEDIUM else FileModel.ViewMode.LIST_MEDIUM
+                else -> if (isGrid) FileModel.ViewMode.GRID_LARGE else FileModel.ViewMode.LIST_LARGE
             }
-            sort?.let { fileListViewModel.setSortMode(it) }
+            fileListViewModel.setViewMode(mode)
         }
+
+        dialogView.viewTypeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            isGrid = checkedId == R.id.btn_view_grid
+            applyViewMode()
+        }
+        dialogView.sizeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            size = when (checkedId) {
+                R.id.btn_size_small -> 0
+                R.id.btn_size_medium -> 1
+                else -> 2
+            }
+            applyViewMode()
+        }
+
+        val sortOptions = listOf(
+            R.string.sort_name_asc to FileModel.SortMode.NAME_ASC,
+            R.string.sort_name_desc to FileModel.SortMode.NAME_DESC,
+            R.string.sort_date_desc to FileModel.SortMode.DATE_DESC,
+            R.string.sort_date_asc to FileModel.SortMode.DATE_ASC,
+            R.string.sort_size_desc to FileModel.SortMode.SIZE_DESC,
+            R.string.sort_size_asc to FileModel.SortMode.SIZE_ASC
+        )
+        val sortLabels = sortOptions.map { getString(it.first) }
+        dialogView.sortDropdown.setAdapter(
+            ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, sortLabels)
+        )
+        val currentSort = fileListViewModel.getSortMode()
+        val currentSortIndex = sortOptions.indexOfFirst { it.second == currentSort }.coerceAtLeast(0)
+        dialogView.sortDropdown.setText(sortLabels[currentSortIndex], false)
+        dialogView.sortDropdown.setOnItemClickListener { _, _, position, _ ->
+            fileListViewModel.setSortMode(sortOptions[position].second)
+        }
+        dialogView.btnDone.setOnClickListener { dialog.dismiss() }
 
         updateCacheSize(dialogView)
 
@@ -218,7 +236,7 @@ abstract class BaseFileListFragment : Fragment() {
                 Glide.get(requireContext()).clearDiskCache()
                 withContext(Dispatchers.Main) {
                     Glide.get(requireContext()).clearMemory()
-                    Toast.makeText(context, "缩略图缓存已清理", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.cache_thumbnail_cleared, Toast.LENGTH_SHORT).show()
                     updateCacheSize(dialogView)
                 }
             }
@@ -233,7 +251,7 @@ abstract class BaseFileListFragment : Fragment() {
                     }
                 }
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "临时文件已清理", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.cache_temp_cleared, Toast.LENGTH_SHORT).show()
                     updateCacheSize(dialogView)
                 }
             }
@@ -246,7 +264,7 @@ abstract class BaseFileListFragment : Fragment() {
         dialog.show()
     }
 
-    private fun updateCacheSize(dialogBinding: DialogViewSettingsBinding) {
+    private fun updateCacheSize(dialogBinding: SheetViewSettingsBinding) {
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             val cacheDir = requireContext().cacheDir
             val glideCacheDir = java.io.File(cacheDir, "image_manager_disk_cache")
@@ -260,12 +278,14 @@ abstract class BaseFileListFragment : Fragment() {
                 }
             }
 
-            val thumbnailSizeStr = android.text.format.Formatter.formatFileSize(requireContext(), thumbnailSize)
-            val tempSizeStr = android.text.format.Formatter.formatFileSize(requireContext(), tempSize)
+            val thumbnailSizeStr = android.text.format.Formatter.formatShortFileSize(requireContext(), thumbnailSize)
+            val tempSizeStr = android.text.format.Formatter.formatShortFileSize(requireContext(), tempSize)
 
             withContext(Dispatchers.Main) {
-                dialogBinding.tvThumbnailCacheSize.text = "缩略图缓存: $thumbnailSizeStr"
-                dialogBinding.tvTempCacheSize.text = "临时文件: $tempSizeStr"
+                dialogBinding.tvThumbnailCacheSize.text =
+                    getString(R.string.cache_thumbnail_size, thumbnailSizeStr)
+                dialogBinding.tvTempCacheSize.text =
+                    getString(R.string.cache_temp_size, tempSizeStr)
             }
         }
     }

@@ -1,10 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#1E88E5</color>
-    <color name="primary_dark">#1976D2</color>
-    <color name="accent">#03A9F4</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="background_blue">#1E88E5</color>
-    <color name="grid_line">#33FFFFFF</color>
+    <!-- Legacy aliases kept for a few layouts and the launcher icon. -->
+    <color name="primary">#006A60</color>
+    <color name="background_blue">#0B5F57</color>
+
+    <!-- Material 3 color roles (light). -->
+    <color name="md_primary">#006A60</color>
+    <color name="md_on_primary">#FFFFFF</color>
+    <color name="md_primary_container">#9EF2E4</color>
+    <color name="md_on_primary_container">#00201C</color>
+    <color name="md_secondary">#4A635F</color>
+    <color name="md_on_secondary">#FFFFFF</color>
+    <color name="md_secondary_container">#CCE8E2</color>
+    <color name="md_on_secondary_container">#05201C</color>
+    <color name="md_tertiary">#4B607C</color>
+    <color name="md_on_tertiary">#FFFFFF</color>
+    <color name="md_tertiary_container">#D3E4FF</color>
+    <color name="md_on_tertiary_container">#041C35</color>
+    <color name="md_error">#BA1A1A</color>
+    <color name="md_on_error">#FFFFFF</color>
+    <color name="md_error_container">#FFDAD6</color>
+    <color name="md_on_error_container">#410002</color>
+    <color name="md_surface">#F6FAF8</color>
+    <color name="md_on_surface">#171D1B</color>
+    <color name="md_surface_variant">#DAE5E1</color>
+    <color name="md_on_surface_variant">#3F4946</color>
+    <color name="md_outline">#6F7976</color>
+    <color name="md_outline_variant">#BFC9C5</color>
+    <color name="md_surface_container_lowest">#FFFFFF</color>
+    <color name="md_surface_container_low">#F0F5F2</color>
+    <color name="md_surface_container">#EAF0ED</color>
+    <color name="md_surface_container_high">#E4EAE7</color>
+    <color name="md_surface_container_highest">#DEE4E1</color>
+
+    <!-- File type icon containers. -->
+    <color name="file_icon_folder_container">#FFE7C2</color>
+    <color name="file_icon_folder_content">#6B4A00</color>
+    <color name="file_icon_server_container">#D7E4FF</color>
+    <color name="file_icon_server_content">#1A4C8B</color>
+    <color name="file_icon_image_container">#FFD9E3</color>
+    <color name="file_icon_image_content">#8C1D41</color>
+    <color name="file_icon_video_container">#E9DDFF</color>
+    <color name="file_icon_video_content">#4F2D91</color>
+    <color name="file_icon_audio_container">#D6E4FF</color>
+    <color name="file_icon_audio_content">#1E4C7A</color>
+    <color name="file_icon_text_container">#D3F2EC</color>
+    <color name="file_icon_text_content">#005A51</color>
+    <color name="file_icon_archive_container">#FFE0CC</color>
+    <color name="file_icon_archive_content">#7A3F00</color>
+    <color name="file_icon_apk_container">#DDF1DA</color>
+    <color name="file_icon_apk_content">#1F5C1F</color>
+    <color name="file_icon_file_container">#E4EAE7</color>
+    <color name="file_icon_file_content">#3F4946</color>
 </resources>

@@ -10,4 +10,5 @@ interface FileListViewModel {
     val currentPath: LiveData<String>
     fun setViewMode(mode: FileModel.ViewMode)
     fun setSortMode(mode: FileModel.SortMode)
+    fun getSortMode(): FileModel.SortMode
 }

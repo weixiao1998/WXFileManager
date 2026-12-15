@@ -72,6 +72,18 @@ class FileModelTest {
         assertFalse(dir("docs").isText)
     }
 
+    @Test
+    fun detectsAdditionalFileTypes() {
+        assertTrue(file("song.FLAC").isAudio)
+        assertTrue(file("voice.bin", mimeType = "audio/mpeg").isAudio)
+        assertTrue(file("backup.7Z").isArchive)
+        assertTrue(file("app.APK").isApk)
+        assertFalse(file("app.apk.tmp").isApk)
+        assertFalse(dir("music.mp3").isAudio)
+        assertFalse(dir("backup.zip").isArchive)
+        assertFalse(dir("app.apk").isApk)
+    }
+
     private fun file(
         name: String,
         size: Long = 0,

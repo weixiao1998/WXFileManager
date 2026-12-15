@@ -53,6 +53,27 @@ data class FileModel(
             return extension in TEXT_EXTENSIONS
         }
 
+    val isAudio: Boolean
+        get() {
+            if (isDirectory) return false
+            if (mimeType?.startsWith("audio/") == true) return true
+            val extension = name.substringAfterLast('.', "").lowercase()
+            return extension in AUDIO_EXTENSIONS
+        }
+
+    val isArchive: Boolean
+        get() {
+            if (isDirectory) return false
+            return name.substringAfterLast('.', "").lowercase() in ARCHIVE_EXTENSIONS
+        }
+
+    val isApk: Boolean
+        get() {
+            if (isDirectory) return false
+            if (mimeType == "application/vnd.android.package-archive") return true
+            return name.substringAfterLast('.', "").lowercase() == "apk"
+        }
+
     companion object {
         fun filterAndSort(files: List<FileModel>, query: String, sortMode: SortMode): List<FileModel> {
             val filtered = if (query.isEmpty()) {
@@ -87,6 +108,12 @@ data class FileModel(
         )
         private val NO_EXT_TEXT_FILES = setOf(
             "readme", "license", "makefile", "dockerfile", "changelog", "authors", "notice"
+        )
+        private val AUDIO_EXTENSIONS = setOf(
+            "mp3", "flac", "wav", "aac", "ogg", "m4a", "opus", "wma", "ape", "mid", "midi", "aiff", "amr", "mka"
+        )
+        private val ARCHIVE_EXTENSIONS = setOf(
+            "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz"
         )
     }
 }
