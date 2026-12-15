@@ -206,8 +206,11 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "VlcVideoPlayer"
-        private val SUBTITLE_EXTENSIONS = listOf("srt", "vtt", "ass", "ssa")
-        private val AUDIO_EXTENSIONS = listOf("mp3", "aac", "ac3", "dts", "flac", "m4a", "wav", "ogg", "opus", "mka")
+        private val SUBTITLE_EXTENSIONS = listOf("srt", "vtt", "ass", "ssa", "sub", "idx", "smi", "scc")
+        private val AUDIO_EXTENSIONS = listOf(
+            "mp3", "aac", "ac3", "eac3", "dts", "dtshd", "flac", "m4a", "wav",
+            "ogg", "opus", "mka", "alac", "ape", "wma"
+        )
     }
     
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1358,10 +1361,10 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val externalSubtitles = if (isSmbFile) {
                 SmbManager.findSubtitles(currentPath).mapNotNull { f ->
-                    f.smbUrl?.let { f.name to it }
+                    SmbManager.buildVlcSmbUri(f.path)?.let { uri -> f.name to uri.toString() }
                 }
             } else {
-                findLocalSubtitles(currentPath).map { it.name to "file://${it.absolutePath}" }
+                findLocalSubtitles(currentPath).map { it.name to Uri.fromFile(it).toString() }
             }
 
             val embeddedTracks = withContext(Dispatchers.Main) {
@@ -1430,11 +1433,26 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         val parentDir = videoFile.parentFile ?: return emptyList()
         val videoBaseName = videoFile.nameWithoutExtension
 
-        return parentDir.listFiles()?.filter { file ->
-            val ext = file.extension.lowercase()
-            val baseName = file.nameWithoutExtension
-            SUBTITLE_EXTENSIONS.contains(ext) && baseName.startsWith(videoBaseName)
-        }?.sortedBy { it.name } ?: emptyList()
+        return parentDir.listFiles()
+            ?.filter { it.isFile && SUBTITLE_EXTENSIONS.contains(it.extension.lowercase()) }
+            ?.let { sortByMediaRelevance(it, videoBaseName) }
+            ?: emptyList()
+    }
+
+    private fun sortByMediaRelevance(files: List<JFile>, videoBaseName: String): List<JFile> {
+        val video = videoBaseName.lowercase()
+        fun score(file: JFile): Int {
+            val candidate = file.nameWithoutExtension.lowercase()
+            return when {
+                candidate == video -> 3
+                candidate.startsWith(video) || video.startsWith(candidate) -> 2
+                candidate.contains(video) || video.contains(candidate) -> 1
+                else -> 0
+            }
+        }
+        return files.sortedWith(
+            compareByDescending<JFile> { score(it) }.thenBy { it.name.lowercase() }
+        )
     }
 
     private fun loadExternalSubtitle(uriString: String) {
@@ -1448,14 +1466,11 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun openSubtitleFilePicker() {
+        // 不限制 MIME：部分设备会把 .srt/.ass 识别成 text/x-ssa、
+        // application/octet-stream 等，旧的 MIME 白名单会把文件过滤掉。
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-                "application/x-subrip",
-                "text/vtt",
-                "text/plain"
-            ))
         }
         try {
             skipNextResumeReload = true
@@ -1524,10 +1539,10 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val externalAudios = if (isSmbFile) {
                 SmbManager.findAudioTracks(currentPath).mapNotNull { f ->
-                    f.smbUrl?.let { f.name to it }
+                    SmbManager.buildVlcSmbUri(f.path)?.let { uri -> f.name to uri.toString() }
                 }
             } else {
-                findLocalAudioTracks(currentPath).map { it.name to "file://${it.absolutePath}" }
+                findLocalAudioTracks(currentPath).map { it.name to Uri.fromFile(it).toString() }
             }
 
             val embeddedTracks = withContext(Dispatchers.Main) {
@@ -1596,11 +1611,10 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
         val parentDir = videoFile.parentFile ?: return emptyList()
         val videoBaseName = videoFile.nameWithoutExtension
 
-        return parentDir.listFiles()?.filter { file ->
-            val ext = file.extension.lowercase()
-            val baseName = file.nameWithoutExtension
-            AUDIO_EXTENSIONS.contains(ext) && baseName.startsWith(videoBaseName)
-        }?.sortedBy { it.name } ?: emptyList()
+        return parentDir.listFiles()
+            ?.filter { it.isFile && AUDIO_EXTENSIONS.contains(it.extension.lowercase()) }
+            ?.let { sortByMediaRelevance(it, videoBaseName) }
+            ?: emptyList()
     }
 
     private fun loadExternalAudioTrack(uriString: String) {
@@ -1614,9 +1628,11 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun openAudioTrackFilePicker() {
+        // 与字幕选择一致：不按 MIME 过滤，避免 .mka/.ac3 等被系统识别为
+        // application/octet-stream 后从选择器中消失。
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "audio/*"
+            type = "*/*"
         }
         try {
             skipNextResumeReload = true

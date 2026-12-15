@@ -58,6 +58,11 @@ class LocalFragment : BaseFileListFragment() {
         viewModel.loadFiles(viewModel.currentPath.value ?: "")
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.reloadIfPermissionGranted()
+    }
+
     override fun setupObservers() {
         viewModel.filteredFiles.observe(viewLifecycleOwner) { files ->
             submitFileList(files)

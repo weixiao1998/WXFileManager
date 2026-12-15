@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.SafManager
+import dev.weixiao.wxfilemanager.utils.StoragePermission
 import java.io.File
 
 class LocalViewModel(application: Application) : AndroidViewModel(application), FileListViewModel {
@@ -36,6 +37,7 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
 
     private var currentSearchQuery = ""
     private var currentSortMode = FileModel.SortMode.NAME_ASC
+    private var awaitingStoragePermission = false
 
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
     override val viewMode: LiveData<FileModel.ViewMode> = _viewMode
@@ -53,6 +55,19 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
             _requestPermissionPath.value = path
             return
         }
+
+        if (!SafManager.isRestrictedPath(path) &&
+            !StoragePermission.hasStorageAccess(getApplication())
+        ) {
+            awaitingStoragePermission = true
+            _loading.value = false
+            _currentPath.value = path
+            updateBreadcrumbs(path)
+            _files.value = emptyList()
+            applyFilterAndSort()
+            return
+        }
+        awaitingStoragePermission = false
 
         _loading.value = true
         _currentPath.value = path
@@ -84,6 +99,13 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
             applyFilterAndSort()
             _loading.value = false
         }
+    }
+
+    fun reloadIfPermissionGranted() {
+        if (!awaitingStoragePermission) return
+        if (!StoragePermission.hasStorageAccess(getApplication())) return
+        awaitingStoragePermission = false
+        loadFiles(_currentPath.value ?: Environment.getExternalStorageDirectory().absolutePath)
     }
 
     fun onPermissionGranted(path: String) {

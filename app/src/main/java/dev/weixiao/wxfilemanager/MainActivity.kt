@@ -1,25 +1,41 @@
 package dev.weixiao.wxfilemanager
 
-import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.navigation.findNavController
-import androidx.navigation.ui.AppBarConfiguration
-import androidx.navigation.ui.setupActionBarWithNavController
-import androidx.navigation.ui.setupWithNavController
 import dev.weixiao.wxfilemanager.databinding.ActivityMainBinding
+import dev.weixiao.wxfilemanager.utils.StoragePermission
 import dev.weixiao.wxfilemanager.viewmodel.MainViewModel
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private val mainViewModel: MainViewModel by viewModels()
+
+    private val legacyStoragePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (!StoragePermission.hasStorageAccess(this)) {
+            showStoragePermissionDenied()
+        }
+    }
+
+    private val allFilesAccessLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (!StoragePermission.hasStorageAccess(this)) {
+            showStoragePermissionDenied()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,7 +83,9 @@ class MainActivity : AppCompatActivity() {
         
         handleIntent(intent)
         
-        requestPermissions()
+        if (savedInstanceState == null) {
+            requestPermissions()
+        }
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -94,15 +112,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestPermissions() {
+        if (StoragePermission.hasStorageAccess(this)) return
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
-                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                intent.data = Uri.parse("package:$packageName")
-                startActivity(intent)
-            }
+            openAllFilesAccessSettings()
         } else {
-            // Request WRITE_EXTERNAL_STORAGE for older versions if needed
+            legacyStoragePermissionLauncher.launch(StoragePermission.runtimePermissions())
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun openAllFilesAccessSettings() {
+        val appSettingsIntent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        try {
+            allFilesAccessLauncher.launch(appSettingsIntent)
+        } catch (e: ActivityNotFoundException) {
+            try {
+                allFilesAccessLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            } catch (e2: ActivityNotFoundException) {
+                Toast.makeText(
+                    this,
+                    R.string.storage_permission_settings_unavailable,
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun showStoragePermissionDenied() {
+        Toast.makeText(this, R.string.storage_permission_denied, Toast.LENGTH_LONG).show()
     }
 
     override fun onSupportNavigateUp(): Boolean {

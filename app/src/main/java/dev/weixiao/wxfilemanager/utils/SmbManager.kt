@@ -124,18 +124,29 @@ object SmbManager {
 
     /**
      * 构造 VLC 使用的 smb:// URI。VLC 自带 SMB 模块，与 smbj 无关。
-     * 传入的 [path] 应为共享内相对路径（可能使用反斜杠），会自动规范并 URL 编码。
+     * 传入的 [path] 应为共享内相对路径（可能使用反斜杠）。
+     * 用户名、密码、共享名和路径都会分别进行 URL 编码；IPv6 主机地址会自动加方括号。
      */
     fun buildVlcSmbUri(path: String): android.net.Uri? {
         val info = getConnectionInfo() ?: return null
-        var relative = path.replace("\\", "/")
-        while (relative.contains("//")) {
-            relative = relative.replace("//", "/")
+        val normalizedPath = path.replace('\\', '/').trim('/')
+        val encodedPath = normalizedPath.split('/')
+            .filter { it.isNotEmpty() }
+            .joinToString("/") { android.net.Uri.encode(it) }
+        val host = info.host.trim().let { host ->
+            if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
         }
-        val encodedPath = android.net.Uri.encode(relative, "/")
-        val encodedUser = android.net.Uri.encode(info.user, "@:/")
-        val encodedPass = android.net.Uri.encode(info.pass, "@:/")
-        return android.net.Uri.parse("smb://$encodedUser:$encodedPass@${info.host}/${info.share}/$encodedPath")
+        val authority = if (info.user.isEmpty() && info.pass.isEmpty()) {
+            host
+        } else {
+            "${android.net.Uri.encode(info.user)}:${android.net.Uri.encode(info.pass)}@$host"
+        }
+        val encodedShare = android.net.Uri.encode(info.share.trim('/'))
+        val uri = buildString {
+            append("smb://").append(authority).append('/').append(encodedShare)
+            if (encodedPath.isNotEmpty()) append('/').append(encodedPath)
+        }
+        return android.net.Uri.parse(uri)
     }
 
     data class ConnectionInfo(
@@ -552,32 +563,55 @@ object SmbManager {
         }
     }
 
+    private val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa", "sub", "idx", "smi", "scc")
+
+    private val AUDIO_TRACK_EXTENSIONS = setOf(
+        "mp3", "aac", "ac3", "eac3", "dts", "dtshd", "flac", "m4a", "wav",
+        "ogg", "opus", "mka", "alac", "ape", "wma"
+    )
+
+    private fun mediaRelevance(videoBaseName: String, candidateBaseName: String): Int {
+        val video = videoBaseName.lowercase()
+        val candidate = candidateBaseName.lowercase()
+        return when {
+            video == candidate -> 3
+            candidate.startsWith(video) || video.startsWith(candidate) -> 2
+            candidate.contains(video) || video.contains(candidate) -> 1
+            else -> 0
+        }
+    }
+
     suspend fun findSubtitles(videoPath: String): List<FileModel> = withContext(Dispatchers.IO) {
         if (!ensureConnected()) return@withContext emptyList()
         val share = diskShare ?: return@withContext emptyList()
         try {
             val parentPath = videoPath.substringBeforeLast('\\', "")
             val videoBaseName = videoPath.substringAfterLast('\\').substringBeforeLast('.')
-            val subtitleExtensions = listOf("srt", "vtt", "ass", "ssa")
 
-            share.list(parentPath).filter { fileInfo ->
-                val fileName = fileInfo.fileName
-                val ext = fileName.substringAfterLast('.', "").lowercase()
-                val baseName = fileName.substringBeforeLast('.')
-                subtitleExtensions.contains(ext) && baseName.startsWith(videoBaseName)
-            }.map { fileInfo ->
-                val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
-                FileModel(
-                    name = fileInfo.fileName,
-                    path = fullPath,
-                    isDirectory = false,
-                    size = fileInfo.endOfFile,
-                    lastModified = fileInfo.changeTime.toEpochMillis(),
-                    mimeType = "application/x-subrip",
-                    isSmb = true,
-                    smbUrl = "smb://$fullPath"
+            // 列出目录内所有字幕，按与视频名的相关度排序。
+            // 不再要求“字幕名必须以完整视频名开头”，避免
+            // Show.S01E01.1080p.mkv 找不到 Show.S01E01.chs.srt 这类常见命名。
+            share.list(parentPath)
+                .filter { fileInfo ->
+                    fileInfo.fileName.substringAfterLast('.', "").lowercase() in SUBTITLE_EXTENSIONS
+                }
+                .map { fileInfo ->
+                    val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
+                    FileModel(
+                        name = fileInfo.fileName,
+                        path = fullPath,
+                        isDirectory = false,
+                        size = fileInfo.endOfFile,
+                        lastModified = fileInfo.changeTime.toEpochMillis(),
+                        mimeType = "application/x-subrip",
+                        isSmb = true
+                    )
+                }
+                .sortedWith(
+                    compareByDescending<FileModel> {
+                        mediaRelevance(videoBaseName, it.name.substringBeforeLast('.'))
+                    }.thenBy { it.name.lowercase() }
                 )
-            }
         } catch (e: Exception) {
             Log.w(TAG, "findSubtitles failed", e)
             emptyList()
@@ -590,26 +624,28 @@ object SmbManager {
         try {
             val parentPath = videoPath.substringBeforeLast('\\', "")
             val videoBaseName = videoPath.substringAfterLast('\\').substringBeforeLast('.')
-            val audioExtensions = listOf("mp3", "aac", "ac3", "dts", "flac", "m4a", "wav", "ogg", "opus", "mka")
 
-            share.list(parentPath).filter { fileInfo ->
-                val fileName = fileInfo.fileName
-                val ext = fileName.substringAfterLast('.', "").lowercase()
-                val baseName = fileName.substringBeforeLast('.')
-                audioExtensions.contains(ext) && baseName.startsWith(videoBaseName)
-            }.map { fileInfo ->
-                val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
-                FileModel(
-                    name = fileInfo.fileName,
-                    path = fullPath,
-                    isDirectory = false,
-                    size = fileInfo.endOfFile,
-                    lastModified = fileInfo.changeTime.toEpochMillis(),
-                    mimeType = "audio/*",
-                    isSmb = true,
-                    smbUrl = "smb://$fullPath"
+            share.list(parentPath)
+                .filter { fileInfo ->
+                    fileInfo.fileName.substringAfterLast('.', "").lowercase() in AUDIO_TRACK_EXTENSIONS
+                }
+                .map { fileInfo ->
+                    val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
+                    FileModel(
+                        name = fileInfo.fileName,
+                        path = fullPath,
+                        isDirectory = false,
+                        size = fileInfo.endOfFile,
+                        lastModified = fileInfo.changeTime.toEpochMillis(),
+                        mimeType = "audio/*",
+                        isSmb = true
+                    )
+                }
+                .sortedWith(
+                    compareByDescending<FileModel> {
+                        mediaRelevance(videoBaseName, it.name.substringBeforeLast('.'))
+                    }.thenBy { it.name.lowercase() }
                 )
-            }
         } catch (e: Exception) {
             Log.w(TAG, "findAudioTracks failed", e)
             emptyList()
