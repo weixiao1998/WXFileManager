@@ -25,6 +25,8 @@ class SmbFragment : BaseFileListFragment() {
     private val viewModel: SmbViewModel by viewModels()
     override val mainViewModel: MainViewModel by activityViewModels()
     override val fileListViewModel: FileListViewModel get() = viewModel
+    private var connectDialog: AlertDialog? = null
+    private var unsupportedFileDialog: AlertDialog? = null
 
     override fun isSmb(): Boolean = true
 
@@ -66,14 +68,20 @@ class SmbFragment : BaseFileListFragment() {
 
     override fun openUnsupportedFile(file: FileModel) {
         val sizeStr = android.text.format.Formatter.formatFileSize(requireContext(), file.size)
-        AlertDialog.Builder(requireContext())
+        unsupportedFileDialog?.dismiss()
+        val dialog = AlertDialog.Builder(requireContext())
             .setTitle(file.name)
             .setMessage("此文件类型暂不支持内置打开（大小: $sizeStr）\n是否下载到本地后用其他应用打开？")
             .setPositiveButton("下载并打开") { _, _ ->
                 downloadAndOpenSmbFile(file)
             }
             .setNegativeButton("取消", null)
-            .show()
+            .create()
+        dialog.setOnDismissListener {
+            if (unsupportedFileDialog === dialog) unsupportedFileDialog = null
+        }
+        unsupportedFileDialog = dialog
+        dialog.show()
     }
 
     override fun navigateUp(): Boolean = viewModel.navigateUp()
@@ -123,6 +131,13 @@ class SmbFragment : BaseFileListFragment() {
         viewModel.errorMessage.observe(viewLifecycleOwner) { error ->
             if (error != null) {
                 Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        viewModel.connectSuccess.observe(viewLifecycleOwner) { success ->
+            if (success) {
+                connectDialog?.dismiss()
+                connectDialog = null
             }
         }
 
@@ -203,6 +218,7 @@ class SmbFragment : BaseFileListFragment() {
     }
 
     private fun showConnectDialog() {
+        connectDialog?.dismiss()
         val dialogBinding = DialogSmbConnectBinding.inflate(layoutInflater)
         viewModel.resetConnectionEvent()
         val dialog = AlertDialog.Builder(requireContext())
@@ -228,13 +244,19 @@ class SmbFragment : BaseFileListFragment() {
             }
         }
 
-        viewModel.connectSuccess.observe(viewLifecycleOwner) { success ->
-            if (success) {
-                dialog.dismiss()
-            }
+        dialog.setOnDismissListener {
+            if (connectDialog === dialog) connectDialog = null
         }
-
+        connectDialog = dialog
         dialog.show()
+    }
+
+    override fun onDestroyView() {
+        connectDialog?.dismiss()
+        connectDialog = null
+        unsupportedFileDialog?.dismiss()
+        unsupportedFileDialog = null
+        super.onDestroyView()
     }
 
     private fun downloadAndOpenSmbFile(file: FileModel) {

@@ -21,6 +21,7 @@ class LocalFragment : BaseFileListFragment() {
     private val viewModel: LocalViewModel by viewModels()
     override val mainViewModel: MainViewModel by activityViewModels()
     override val fileListViewModel: FileListViewModel get() = viewModel
+    private var permissionDialog: AlertDialog? = null
 
     private val safLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -85,7 +86,8 @@ class LocalFragment : BaseFileListFragment() {
     }
 
     private fun showSafPermissionDialog(path: String) {
-        AlertDialog.Builder(requireContext())
+        permissionDialog?.dismiss()
+        permissionDialog = AlertDialog.Builder(requireContext())
             .setTitle("需要权限")
             .setMessage("Android 系统限制访问 $path 目录。请在接下来的界面中点击\"使用此文件夹\"并授予权限。")
             .setPositiveButton("去授权") { _, _ ->
@@ -101,6 +103,12 @@ class LocalFragment : BaseFileListFragment() {
             }
             .setCancelable(false)
             .show()
+    }
+
+    override fun onDestroyView() {
+        permissionDialog?.dismiss()
+        permissionDialog = null
+        super.onDestroyView()
     }
 
     private fun updateBreadcrumbUI(crumbs: List<LocalViewModel.BreadcrumbItem>) {

@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.util.EnumSet
 import java.util.concurrent.atomic.AtomicBoolean
@@ -552,11 +553,38 @@ object SmbManager {
         return last
     }
 
+    /**
+     * smbj 的 FileInputStream.close() 只会关闭流，不会关闭底层的 File，
+     * 因此包装一层，调用方关闭输入流时同时释放服务器端文件句柄。
+     */
+    private class SmbInputStream(
+        input: InputStream,
+        private val file: File
+    ) : FilterInputStream(input) {
+        private var closed = false
+
+        override fun close() {
+            if (closed) return
+            closed = true
+            try {
+                super.close()
+            } finally {
+                file.close()
+            }
+        }
+    }
+
     suspend fun getInputStream(path: String): InputStream? = withContext(Dispatchers.IO) {
         if (!ensureConnected()) return@withContext null
         try {
             val file = openFile(path) ?: return@withContext null
-            file.inputStream
+            val stream = try {
+                file.inputStream
+            } catch (e: Exception) {
+                runCatching { file.close() }
+                throw e
+            }
+            SmbInputStream(stream, file)
         } catch (e: Exception) {
             Log.w(TAG, "getInputStream failed for $path", e)
             null

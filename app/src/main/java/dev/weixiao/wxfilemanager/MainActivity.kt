@@ -2,7 +2,6 @@ package dev.weixiao.wxfilemanager
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -11,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AlertDialog
+import androidx.core.net.toUri
 import androidx.navigation.findNavController
 import dev.weixiao.wxfilemanager.databinding.ActivityMainBinding
 import dev.weixiao.wxfilemanager.utils.StoragePermission
@@ -20,6 +21,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private val mainViewModel: MainViewModel by viewModels()
+    private var permissionDialog: AlertDialog? = null
 
     private val legacyStoragePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -124,7 +126,7 @@ class MainActivity : AppCompatActivity() {
     @RequiresApi(Build.VERSION_CODES.R)
     private fun openAllFilesAccessSettings() {
         val appSettingsIntent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-            data = Uri.parse("package:$packageName")
+            data = "package:$packageName".toUri()
         }
         try {
             allFilesAccessLauncher.launch(appSettingsIntent)
@@ -142,7 +144,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showStoragePermissionDenied() {
-        Toast.makeText(this, R.string.storage_permission_denied, Toast.LENGTH_LONG).show()
+        permissionDialog?.dismiss()
+        permissionDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.storage_permission_title)
+            .setMessage(R.string.storage_permission_denied)
+            .setPositiveButton(R.string.storage_permission_open_settings) { _, _ ->
+                openStoragePermissionSettings()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun openStoragePermissionSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            openAllFilesAccessSettings()
+            return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = "package:$packageName".toUri()
+            })
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                R.string.storage_permission_settings_unavailable,
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    override fun onDestroy() {
+        permissionDialog?.dismiss()
+        permissionDialog = null
+        super.onDestroy()
     }
 
     override fun onSupportNavigateUp(): Boolean {

@@ -38,6 +38,7 @@ abstract class BaseFileListFragment : Fragment() {
     protected val binding get() = _binding!!
     protected lateinit var adapter: FileAdapter
     private val loadingRunnable = Runnable { binding.loadingIndicator.visibility = View.VISIBLE }
+    private var viewSettingsDialog: AlertDialog? = null
     protected val scrollPositions = mutableMapOf<String, Int>()
 
     protected abstract val fileListViewModel: FileListViewModel
@@ -156,6 +157,7 @@ abstract class BaseFileListFragment : Fragment() {
     }
 
     fun showViewSettingsDialog() {
+        viewSettingsDialog?.dismiss()
         val dialogView = DialogViewSettingsBinding.inflate(layoutInflater)
         val dialog = AlertDialog.Builder(requireContext())
             .setView(dialogView.root)
@@ -235,6 +237,10 @@ abstract class BaseFileListFragment : Fragment() {
             }
         }
 
+        dialog.setOnDismissListener {
+            if (viewSettingsDialog === dialog) viewSettingsDialog = null
+        }
+        viewSettingsDialog = dialog
         dialog.show()
     }
 
@@ -309,6 +315,9 @@ abstract class BaseFileListFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        _binding?.loadingIndicator?.removeCallbacks(loadingRunnable)
+        viewSettingsDialog?.dismiss()
+        viewSettingsDialog = null
         super.onDestroyView()
         _binding = null
     }

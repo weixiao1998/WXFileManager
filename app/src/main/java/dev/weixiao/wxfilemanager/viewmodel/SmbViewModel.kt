@@ -10,6 +10,8 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.model.SmbServer
@@ -100,6 +102,8 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
 
     private var currentSearchQuery = ""
     private var currentSortMode = FileModel.SortMode.NAME_ASC
+    private var loadJob: Job? = null
+    private var loadGeneration = 0
 
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
     override val viewMode: LiveData<FileModel.ViewMode> = _viewMode
@@ -181,24 +185,36 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     }
 
     private fun loadShares() {
+        val generation = ++loadGeneration
+        loadJob?.cancel()
         _loading.value = true
         updateBreadcrumbs("", null)
-        viewModelScope.launch {
-            val shares = SmbManager.listShares()
-            _files.value = shares.map { shareName ->
-                FileModel(
-                    name = shareName,
-                    path = shareName,
-                    isDirectory = true,
-                    size = 0,
-                    lastModified = 0,
-                    isSmb = true,
-                    smbUrl = "smb://$shareName",
-                    itemType = FileModel.ItemType.SHARE
-                )
+        loadJob = viewModelScope.launch {
+            try {
+                val shares = SmbManager.listShares()
+                if (generation != loadGeneration) return@launch
+                _files.value = shares.map { shareName ->
+                    FileModel(
+                        name = shareName,
+                        path = shareName,
+                        isDirectory = true,
+                        size = 0,
+                        lastModified = 0,
+                        isSmb = true,
+                        smbUrl = "smb://$shareName",
+                        itemType = FileModel.ItemType.SHARE
+                    )
+                }
+                applyFilterAndSort()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "load shares failed", e)
+            } finally {
+                if (generation == loadGeneration) {
+                    _loading.value = false
+                }
             }
-            applyFilterAndSort()
-            _loading.value = false
         }
     }
 
@@ -220,23 +236,33 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     }
 
     fun loadFiles(path: String, useCache: Boolean = true) {
+        val generation = ++loadGeneration
+        loadJob?.cancel()
         _loading.value = true
         _currentPath.value = path
         updateBreadcrumbs(path, _currentShare.value)
         
         prefs.edit().putString("last_path", path).apply()
         
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val list = SmbManager.listFiles(path, useCache)
+                if (generation != loadGeneration) return@launch
                 _files.value = list
                 applyFilterAndSort()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "list files failed for $path", e)
-                _errorMessage.value = "连接已断开，请尝试刷新"
-                _files.value = emptyList()
+                if (generation == loadGeneration) {
+                    _errorMessage.value = "连接已断开，请尝试刷新"
+                    _files.value = emptyList()
+                    applyFilterAndSort()
+                }
             } finally {
-                _loading.value = false
+                if (generation == loadGeneration) {
+                    _loading.value = false
+                }
             }
         }
     }

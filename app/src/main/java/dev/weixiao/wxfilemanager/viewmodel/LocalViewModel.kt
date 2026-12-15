@@ -2,12 +2,15 @@ package dev.weixiao.wxfilemanager.viewmodel
 
 import android.app.Application
 import android.os.Environment
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.weixiao.wxfilemanager.model.FileModel
@@ -38,6 +41,8 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
     private var currentSearchQuery = ""
     private var currentSortMode = FileModel.SortMode.NAME_ASC
     private var awaitingStoragePermission = false
+    private var loadJob: Job? = null
+    private var loadGeneration = 0
 
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
     override val viewMode: LiveData<FileModel.ViewMode> = _viewMode
@@ -51,7 +56,11 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
     }
 
     fun loadFiles(path: String) {
+        val generation = ++loadGeneration
+        loadJob?.cancel()
+
         if (SafManager.needsPermission(getApplication(), path)) {
+            _loading.value = false
             _requestPermissionPath.value = path
             return
         }
@@ -72,32 +81,46 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
         _loading.value = true
         _currentPath.value = path
         updateBreadcrumbs(path)
-        viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) {
-                if (SafManager.isRestrictedPath(path)) {
-                    SafManager.listFiles(getApplication(), path)
-                } else {
-                    val dir = File(path)
-                    val files = dir.listFiles()?.toList() ?: emptyList()
-                    files.map { file ->
-                        val mimeType = if (file.isDirectory) null else {
-                            val extension = file.extension.lowercase()
-                            MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+        loadJob = viewModelScope.launch {
+            try {
+                val list = withContext(Dispatchers.IO) {
+                    if (SafManager.isRestrictedPath(path)) {
+                        SafManager.listFiles(getApplication(), path)
+                    } else {
+                        val dir = File(path)
+                        val files = dir.listFiles()?.toList() ?: emptyList()
+                        files.map { file ->
+                            val mimeType = if (file.isDirectory) null else {
+                                val extension = file.extension.lowercase()
+                                MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                            }
+                            FileModel(
+                                name = file.name,
+                                path = file.absolutePath,
+                                isDirectory = file.isDirectory,
+                                size = if (file.isDirectory) 0 else file.length(),
+                                lastModified = file.lastModified(),
+                                mimeType = mimeType
+                            )
                         }
-                        FileModel(
-                            name = file.name,
-                            path = file.absolutePath,
-                            isDirectory = file.isDirectory,
-                            size = if (file.isDirectory) 0 else file.length(),
-                            lastModified = file.lastModified(),
-                            mimeType = mimeType
-                        )
                     }
                 }
+                if (generation != loadGeneration) return@launch
+                _files.value = list
+                applyFilterAndSort()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "loadFiles failed for $path", e)
+                if (generation == loadGeneration) {
+                    _files.value = emptyList()
+                    applyFilterAndSort()
+                }
+            } finally {
+                if (generation == loadGeneration) {
+                    _loading.value = false
+                }
             }
-            _files.value = list
-            applyFilterAndSort()
-            _loading.value = false
         }
     }
 
@@ -171,5 +194,9 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
     fun getParentPath(): String? {
         val current = _currentPath.value ?: return null
         return File(current).parentFile?.absolutePath
+    }
+
+    companion object {
+        private const val TAG = "LocalViewModel"
     }
 }

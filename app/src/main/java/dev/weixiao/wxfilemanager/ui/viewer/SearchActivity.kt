@@ -20,16 +20,16 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -47,6 +47,11 @@ class SearchActivity : AppCompatActivity() {
 
     /** 是否已在当前关键字下弹过"达到上限"提示，避免重复 Toast */
     private var limitToastShown: Boolean = false
+
+    private data class SearchSnapshot(
+        val query: String,
+        val results: List<FileModel>
+    )
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,32 +87,43 @@ class SearchActivity : AppCompatActivity() {
 
         binding.searchView.requestFocus()
 
-        // 通过 collectLatest + flatMapLatest 保证：每次新关键字进来都会取消上一次未完成的搜索任务，
-        // 不会出现并发多次 SMB 递归把连接打爆的情况。
-        // 对增量搜索结果使用 sample(200ms) 节流，避免频繁 submitList 卡 UI。
+        // 通过 flatMapLatest 保证每次新关键字都会取消上一次未完成的搜索任务。
+        // 不能用 sample 节流：它不会在 flow 完成时补发最后一个值，
+        // 本地搜索这种只发射一次的流会因此完全看不到结果。
+        // conflate 只丢弃中间值，最终结果一定会送达。
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 queryFlow
                     .debounce(300)
                     .distinctUntilChanged()
-                    .filter { it.isNotEmpty() }
                     .flatMapLatest { query ->
                         // 每次关键字切换重置"已提示上限"标记
                         limitToastShown = false
-                        searchAsFlow(rootPath, query, isSmb)
-                            .flowOn(Dispatchers.IO)
-                            .onStart { showLoading(true) }
-                            .conflate()
-                            .sample(200)
+                        val trimmedQuery = query.trim()
+                        if (trimmedQuery.isEmpty()) {
+                            flowOf(SearchSnapshot("", emptyList()))
+                        } else {
+                            searchAsFlow(rootPath, trimmedQuery, isSmb)
+                                .flowOn(Dispatchers.IO)
+                                .onStart { showLoading(true) }
+                                .conflate()
+                                .catch { emit(emptyList()) }
+                                .map { results -> SearchSnapshot(trimmedQuery, results) }
+                        }
                     }
-                    .collectLatest { results ->
-                        adapter.submitList(results)
+                    .collect { snapshot ->
+                        adapter.submitList(snapshot.results)
                         showLoading(false)
                         binding.emptyText.visibility =
-                            if (results.isEmpty()) View.VISIBLE else View.GONE
+                            if (snapshot.query.isNotEmpty() && snapshot.results.isEmpty()) {
+                                View.VISIBLE
+                            } else {
+                                View.GONE
+                            }
                         // 命中数达到上限时提示一次（同一次搜索内只提示一次）
                         if (isSmb && !limitToastShown &&
-                            results.size >= SmbManager.SEARCH_MAX_RESULTS) {
+                            snapshot.results.size >= SmbManager.SEARCH_MAX_RESULTS
+                        ) {
                             limitToastShown = true
                             android.widget.Toast.makeText(
                                 this@SearchActivity,

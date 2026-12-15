@@ -5,6 +5,8 @@
     <string name="search_hint">搜索文件…</string>
     <string name="sort_files">排列</string>
     <string name="storage_permission_denied">未授予存储权限，无法浏览本地文件</string>
+    <string name="storage_permission_title">需要存储权限</string>
+    <string name="storage_permission_open_settings">去设置</string>
     <string name="storage_permission_settings_unavailable">无法打开系统权限设置</string>
 
     <!-- Text Viewer -->
