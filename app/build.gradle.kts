@@ -58,6 +58,13 @@ dependencies {
     implementation(libs.smbj)
     implementation(libs.dcerpc)
     implementation(libs.gson)
+    // smbj / dcerpc 的传递依赖版本较旧，显式约束到已修复版本。
+    constraints {
+        implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+        implementation("com.google.guava:guava:33.8.0-jre")
+        implementation("commons-io:commons-io:2.22.0")
+        implementation("org.apache.commons:commons-lang3:3.22.0")
+    }
     
     // Image Loading
     implementation(libs.glide)
