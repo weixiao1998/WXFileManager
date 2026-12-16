@@ -68,4 +68,28 @@
         <item name="endIconMode">clear_text</item>
         <item name="endIconTint">?attr/colorOnSurfaceVariant</item>
     </style>
+
+    <!-- Keep text viewer menus dark and clear of the toolbar buttons. -->
+    <style name="ThemeOverlay.WXFileManager.TextViewer.Popup" parent="ThemeOverlay.Material3.Dark">
+        <item name="colorSurface">@color/viewer_surface</item>
+        <item name="colorSurfaceContainer">@color/viewer_surface</item>
+        <item name="colorSurfaceContainerLow">@color/viewer_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/viewer_surface_variant</item>
+        <item name="colorSurfaceContainerHighest">@color/viewer_surface_variant</item>
+        <item name="colorOnSurface">@color/viewer_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/viewer_on_surface_variant</item>
+        <item name="colorPrimary">@color/viewer_accent</item>
+        <item name="colorOnPrimary">@color/viewer_background</item>
+        <item name="colorControlNormal">@color/viewer_on_surface_variant</item>
+        <item name="colorControlActivated">@color/viewer_accent</item>
+        <item name="android:textColorPrimary">@color/viewer_on_surface</item>
+        <item name="android:textColorSecondary">@color/viewer_on_surface_variant</item>
+        <item name="android:textColorHint">@color/viewer_on_surface_variant</item>
+        <item name="actionOverflowMenuStyle">@style/Widget.WXFileManager.TextViewerOverflowMenu</item>
+    </style>
+
+    <style name="Widget.WXFileManager.TextViewerOverflowMenu" parent="Widget.Material3.PopupMenu.Overflow">
+        <item name="overlapAnchor">false</item>
+        <item name="android:dropDownVerticalOffset">8dp</item>
+    </style>
 </resources>
