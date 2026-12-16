@@ -1,16 +1,18 @@
 package dev.weixiao.wxfilemanager.ui.viewer
 
-import android.os.Bundle
-import android.view.MenuItem
-import android.view.View
 import android.content.res.Configuration
+import android.os.Bundle
+import android.os.Environment
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.SearchView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -69,11 +71,6 @@ class SearchActivity : AppCompatActivity() {
         setContentView(binding.root)
         applyEdgeToEdgeInsets()
 
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.setHomeAsUpIndicator(R.drawable.ic_back)
-        supportActionBar?.setDisplayShowTitleEnabled(false)
-
         rootPath = intent.getStringExtra("path") ?: ""
         isSmb = intent.getBooleanExtra("isSmb", false)
         smbShare = intent.getStringExtra("smb_share")
@@ -83,19 +80,19 @@ class SearchActivity : AppCompatActivity() {
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter
 
-        binding.searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean {
-                queryFlow.value = query.orEmpty()
-                return true
+        binding.btnBack.setOnClickListener { finish() }
+        binding.etSearch.doAfterTextChanged { text ->
+            queryFlow.value = text?.toString().orEmpty()
+        }
+        binding.etSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                queryFlow.value = binding.etSearch.text?.toString().orEmpty()
+                hideKeyboard()
+                true
+            } else {
+                false
             }
-
-            override fun onQueryTextChange(newText: String?): Boolean {
-                queryFlow.value = newText.orEmpty()
-                return true
-            }
-        })
-
-        binding.searchView.requestFocus()
+        }
 
         // 通过 flatMapLatest 保证每次新关键字都会取消上一次未完成的搜索任务。
         // 不能用 sample 节流：它不会在 flow 完成时补发最后一个值，
@@ -104,12 +101,12 @@ class SearchActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 queryFlow
-                    .debounce(300)
+                    .debounce { query -> if (query.isBlank()) 0L else 300L }
+                    .map { it.trim() }
                     .distinctUntilChanged()
-                    .flatMapLatest { query ->
+                    .flatMapLatest { trimmedQuery ->
                         // 每次关键字切换重置"已提示上限"标记
                         limitToastShown = false
-                        val trimmedQuery = query.trim()
                         if (trimmedQuery.isEmpty()) {
                             flowOf(SearchSnapshot("", emptyList()))
                         } else {
@@ -122,37 +119,102 @@ class SearchActivity : AppCompatActivity() {
                         }
                     }
                     .collect { snapshot ->
-                        adapter.submitList(snapshot.results)
-                        showLoading(false)
-                        binding.emptyText.visibility =
-                            if (snapshot.query.isNotEmpty() && snapshot.results.isEmpty()) {
-                                View.VISIBLE
-                            } else {
-                                View.GONE
-                            }
-                        // 命中数达到上限时提示一次（同一次搜索内只提示一次）
-                        if (isSmb && !limitToastShown &&
-                            snapshot.results.size >= SmbManager.SEARCH_MAX_RESULTS
-                        ) {
-                            limitToastShown = true
-                            android.widget.Toast.makeText(
-                                this@SearchActivity,
-                                "结果超过 ${SmbManager.SEARCH_MAX_RESULTS} 条，已停止搜索，请细化关键字",
-                                android.widget.Toast.LENGTH_LONG
-                            ).show()
-                        }
+                        renderSnapshot(snapshot)
                     }
             }
         }
+
+        showIdleState()
+        binding.etSearch.post {
+            if (isFinishing || isDestroyed) return@post
+            binding.etSearch.requestFocus()
+            showKeyboard()
+        }
+    }
+
+    private fun renderSnapshot(snapshot: SearchSnapshot) {
+        showLoading(false)
+        adapter.submitList(snapshot.results)
+        if (snapshot.query.isEmpty()) {
+            showIdleState()
+            return
+        }
+        if (snapshot.results.isEmpty()) {
+            binding.tvSummary.visibility = View.GONE
+            showEmptyState(
+                R.string.search_empty_title,
+                getString(R.string.search_empty_subtitle, snapshot.query)
+            )
+        } else {
+            binding.emptyState.visibility = View.GONE
+            binding.tvSummary.visibility = View.VISIBLE
+            binding.tvSummary.text = if (isSmb &&
+                snapshot.results.size >= SmbManager.SEARCH_MAX_RESULTS
+            ) {
+                getString(R.string.search_result_limit, snapshot.results.size)
+            } else {
+                getString(R.string.search_result_count, snapshot.results.size)
+            }
+        }
+        // 命中数达到上限时提示一次（同一次搜索内只提示一次）
+        if (isSmb && !limitToastShown &&
+            snapshot.results.size >= SmbManager.SEARCH_MAX_RESULTS
+        ) {
+            limitToastShown = true
+            android.widget.Toast.makeText(
+                this@SearchActivity,
+                "结果超过 ${SmbManager.SEARCH_MAX_RESULTS} 条，已停止搜索，请细化关键字",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun showIdleState() {
+        binding.tvSummary.visibility = View.GONE
+        showEmptyState(
+            R.string.search_idle_title,
+            getString(R.string.search_idle_subtitle, searchScopeName())
+        )
+    }
+
+    private fun showEmptyState(titleRes: Int, subtitle: String) {
+        binding.emptyState.visibility = View.VISIBLE
+        binding.tvEmptyTitle.setText(titleRes)
+        binding.tvEmptySubtitle.text = subtitle
+    }
+
+    private fun searchScopeName(): String {
+        if (!isSmb) {
+            val storageRoot = Environment.getExternalStorageDirectory().absolutePath
+            if (rootPath.trimEnd('/') == storageRoot.trimEnd('/')) {
+                return getString(R.string.search_scope_internal_storage)
+            }
+        }
+        val separator = if (isSmb) '\\' else '/'
+        val name = rootPath.trimEnd('/', '\\').substringAfterLast(separator)
+        return name.ifBlank {
+            smbShare?.takeIf { it.isNotBlank() } ?: getString(R.string.search_scope_current)
+        }
+    }
+
+    private fun showKeyboard() {
+        val imm = getSystemService(InputMethodManager::class.java)
+        imm.showSoftInput(binding.etSearch, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(InputMethodManager::class.java)
+        imm.hideSoftInputFromWindow(binding.etSearch.windowToken, 0)
     }
 
     private fun applyEdgeToEdgeInsets() {
+        val headerTopPadding = binding.searchHeader.paddingTop
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            binding.appBar.updatePadding(top = safe.top)
+            binding.searchHeader.updatePadding(top = safe.top + headerTopPadding)
             view.updatePadding(
                 left = safe.left,
                 right = safe.right,
@@ -171,9 +233,11 @@ class SearchActivity : AppCompatActivity() {
     }
 
     private fun showLoading(loading: Boolean) {
-        binding.progressBar.visibility = if (loading) View.VISIBLE else View.GONE
+        binding.progressIndicator.visibility = if (loading) View.VISIBLE else View.GONE
         if (loading) {
-            binding.emptyText.visibility = View.GONE
+            binding.emptyState.visibility = View.GONE
+            binding.tvSummary.visibility = View.VISIBLE
+            binding.tvSummary.setText(R.string.search_searching)
         }
     }
 
@@ -226,6 +290,7 @@ class SearchActivity : AppCompatActivity() {
     }
 
     private fun handleFileClick(file: FileModel) {
+        hideKeyboard()
         if (file.isDirectory) {
             val intent = android.content.Intent(this, dev.weixiao.wxfilemanager.MainActivity::class.java).apply {
                 flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -286,12 +351,12 @@ class SearchActivity : AppCompatActivity() {
     }
 
     private fun downloadAndOpenSmbFile(file: FileModel) {
-        binding.progressBar.visibility = View.VISIBLE
+        binding.progressIndicator.visibility = View.VISIBLE
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 dev.weixiao.wxfilemanager.utils.FileOpener.downloadSmbFile(this@SearchActivity, file)
             }
-            binding.progressBar.visibility = View.GONE
+            binding.progressIndicator.visibility = View.GONE
             when (result) {
                 is dev.weixiao.wxfilemanager.utils.FileOpener.DownloadResult.Success -> {
                     dev.weixiao.wxfilemanager.utils.FileOpener.openCachedFileWithExternalApp(
@@ -314,13 +379,5 @@ class SearchActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
-            finish()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 }

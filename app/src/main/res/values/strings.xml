@@ -3,6 +3,13 @@
     <string name="tab_local">本地</string>
     <string name="tab_network">局域网</string>
     <string name="search_hint">搜索文件…</string>
+    <string name="search_idle_title">输入关键词开始搜索</string>
+    <string name="search_idle_subtitle">在「%1$s」及其子文件夹中按文件名搜索</string>
+    <string name="search_scope_internal_storage">内部存储</string>
+    <string name="search_scope_current">当前文件夹</string>
+    <string name="search_searching">正在搜索…</string>
+    <string name="search_result_count">找到 %1$d 个结果</string>
+    <string name="search_result_limit">已显示前 %1$d 个结果，请细化关键词</string>
     <string name="sort_files">排列</string>
     <string name="storage_permission_denied">未授予存储权限，无法浏览本地文件</string>
     <string name="storage_permission_title">需要存储权限</string>
@@ -44,7 +51,7 @@
     <string name="empty_state_title">这里还没有文件</string>
     <string name="empty_state_subtitle">换个位置看看，或检查访问权限</string>
     <string name="search_empty_title">未找到相关文件</string>
-    <string name="search_empty_subtitle">试试其他关键词或检查搜索范围</string>
+    <string name="search_empty_subtitle">没有找到包含「%1$s」的文件，试试更短的关键词</string>
 
     <!-- View settings -->
     <string name="view_settings_title">视图与排序</string>
