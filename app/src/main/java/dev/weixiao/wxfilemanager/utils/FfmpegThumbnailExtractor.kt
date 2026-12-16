@@ -39,7 +39,7 @@ suspend fun extract(
     }
 }
 
-private fun extractImpl(context: Context, uri: Uri, width: Int, height: Int): Bitmap? {
+private suspend fun extractImpl(context: Context, uri: Uri, width: Int, height: Int): Bitmap? {
     val localPath: String?
     var tmpFile: File? = null
 
@@ -84,7 +84,7 @@ private fun extractImpl(context: Context, uri: Uri, width: Int, height: Int): Bi
     }
 }
 
-private fun copySmbHeader(context: Context, uri: Uri): File? {
+private suspend fun copySmbHeader(context: Context, uri: Uri): File? {
     val tmp = File(context.cacheDir, "ffmpeg_thumb_${System.nanoTime()}.tmp")
     return try {
         val uriObj = Uri.parse(uri.toString())
@@ -93,7 +93,6 @@ private fun copySmbHeader(context: Context, uri: Uri): File? {
         val filePath = uriObj.pathSegments.drop(1).joinToString("/").let { Uri.decode(it) }
 
         val smb = SmbManager
-        if (!smb.isConnected()) { Log.w(TAG, "SMB not connected"); return null }
 
         val f = smb.openFile(filePath) ?: return null
         return try {

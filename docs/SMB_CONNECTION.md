@@ -25,6 +25,27 @@
 
 `VlcVideoPlayerActivity.onResume()` / `SmbFragment.onResume()` → `checkAndReconnect()` → VLC 内置 SMB 协议直接播放
 
-## 并发说明
+## 并发与串行化
 
-当前只有重连路径使用 `Mutex` 串行化；`connect()`、`connectShare()`、`listFiles()` 等操作仍可能与其他线程上的重连并发。后续计划将它们收敛到单一连接状态机中。
+`SmbManager` 使用同一个 `connectionMutex` 保护连接状态和共享访问：
+
+- `connect()`、`checkAndReconnect()`、`connectShare()`、`listShares()`、`listFiles()`、`disconnect()`
+- 搜索时每个未命中缓存的目录 `list`
+- `findSubtitles()`、`findAudioTracks()`、`getFileMetadata()`
+- `getInputStream()`、`openFile()` 中打开文件句柄的阶段
+
+公共入口负责在 IO 线程上获取连接锁，内部 `*Locked` 方法在已持有锁的前提下完成同一件事，
+避免 `ensureConnected()` → `connect()` → `connectShare()` 这类嵌套调用重复加锁或与重连互相打断。
+重连仍采用最多 3 次、带退避的协作式 `delay`，现在它和连接、切换共享及目录列举处于同一临界区。
+目录缓存本身仍由 `cacheLock` 保护，不依赖连接锁。
+
+## 缩略图与读取并发
+
+连接锁只覆盖连接/共享的状态迁移和**打开文件句柄**这类元数据操作，不覆盖文件字节的读取：
+
+- `getInputStream()` / `openFile()` 在锁内打开句柄后立即释放锁
+- 之后 Glide、FFmpeg、文本预览、文件下载等进行的读取不会经过该 `Mutex`，多张缩略图仍可并发拉取和解码
+- 因此串行化不会把所有缩略图读取排成单队列；只有同时列举目录、切共享或重连时才会在短临界区上排队
+
+边界：已经返回的输入流和文件句柄不会在重连时被等待；如果此时重连关闭了旧共享，正在进行的读取仍可能中断。
+这一点与旧实现一致，本次串行化的范围是连接状态与其他受锁的共享操作。

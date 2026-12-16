@@ -24,6 +24,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -42,20 +43,24 @@ object SmbManager {
     private const val DIRECTORY_CACHE_MAX_ENTRIES = 64
 
     private var client: SMBClient = SMBClient()
-    private var connection: Connection? = null
-    private var session: Session? = null
-    private var diskShare: DiskShare? = null
+    @Volatile private var connection: Connection? = null
+    @Volatile private var session: Session? = null
+    @Volatile private var diskShare: DiskShare? = null
 
-    private var lastHost: String? = null
-    private var lastUser: String? = null
-    private var lastPass: String? = null
-    private var lastShare: String? = null
+    @Volatile private var lastHost: String? = null
+    @Volatile private var lastUser: String? = null
+    @Volatile private var lastPass: String? = null
+    @Volatile private var lastShare: String? = null
 
-    private var lastConnectionTime: Long = 0
+    @Volatile private var lastConnectionTime: Long = 0
     private val connectionTimeout: Long = 60_000L
 
-    /** 协程协作锁，替代原先的 synchronized 监视器，便于在加锁区内 delay。*/
-    private val reconnectMutex = Mutex()
+    /**
+     * 所有连接状态迁移和共享访问都在这一把锁内完成：
+     * 建立连接、切换共享、断线重连、目录列举、查找媒体附带文件以及打开文件句柄。
+     * 只在锁内做连接/元数据操作，文件流和缩略图的字节读取仍在锁外并发执行。
+     */
+    private val connectionMutex = Mutex()
 
     /** LRU 目录缓存：超过 [DIRECTORY_CACHE_MAX_ENTRIES] 条会自动淘汰最久未访问的条目 */
     private val directoryCache = LruCache<String, CacheEntry>(DIRECTORY_CACHE_MAX_ENTRIES)
@@ -94,25 +99,27 @@ object SmbManager {
     }
 
     /**
-     * 在 IO 线程上主动探测一次共享是否可读，用于判断连接是否仍有效。
+     * 主动探测一次共享是否可读。只能在持有 [connectionMutex] 且处于 IO 线程时调用。
      */
-    private suspend fun probeConnection(): Boolean = withContext(Dispatchers.IO) {
-        try {
-            diskShare?.list("") != null
-        } catch (e: Exception) {
-            false
-        }
+    private suspend fun probeConnectionLocked(): Boolean = try {
+        diskShare?.list("") != null
+    } catch (e: Exception) {
+        false
     }
 
-    suspend fun checkAndReconnect(): Boolean {
-        if (isConnected()) {
-            if (System.currentTimeMillis() - lastConnectionTime <= connectionTimeout) return true
-            if (probeConnection()) {
-                lastConnectionTime = System.currentTimeMillis()
-                return true
+    suspend fun checkAndReconnect(): Boolean = withContext(Dispatchers.IO) {
+        connectionMutex.withLock {
+            if (isConnected()) {
+                if (System.currentTimeMillis() - lastConnectionTime <= connectionTimeout) {
+                    return@withLock true
+                }
+                if (probeConnectionLocked()) {
+                    lastConnectionTime = System.currentTimeMillis()
+                    return@withLock true
+                }
             }
+            tryReconnectLocked()
         }
-        return tryReconnect()
     }
 
     fun getConnectionInfo(): ConnectionInfo? {
@@ -157,29 +164,30 @@ object SmbManager {
         val share: String
     )
 
-    private suspend fun tryReconnect(): Boolean = reconnectMutex.withLock {
-        val host = lastHost ?: return@withLock false
-        val user = lastUser ?: return@withLock false
-        val pass = lastPass ?: return@withLock false
+    /**
+     * 用最近一次连接的凭据重建连接。只能在持有 [connectionMutex] 且处于 IO 线程时调用。
+     */
+    private suspend fun tryReconnectLocked(): Boolean {
+        val host = lastHost ?: return false
+        val user = lastUser ?: return false
+        val pass = lastPass ?: return false
         val share = lastShare
 
         repeat(3) { attempt ->
             try {
                 disconnectInternal()
 
-                withContext(Dispatchers.IO) {
-                    connection = client.connect(host)
-                    val auth = AuthenticationContext(user, pass.toCharArray(), "")
-                    session = connection?.authenticate(auth)
+                connection = client.connect(host)
+                val auth = AuthenticationContext(user, pass.toCharArray(), "")
+                session = connection?.authenticate(auth)
 
-                    if (share != null) {
-                        diskShare = session?.connectShare(share) as? DiskShare
-                    }
+                if (share != null) {
+                    diskShare = session?.connectShare(share) as? DiskShare
                 }
 
                 if (diskShare != null || share == null) {
                     lastConnectionTime = System.currentTimeMillis()
-                    return@withLock true
+                    return true
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "reconnect attempt #${attempt + 1} failed", e)
@@ -188,20 +196,32 @@ object SmbManager {
             // 使用协作式 delay，避免阻塞 Dispatcher 线程
             delay(500L * (attempt + 1))
         }
-        false
+        disconnectInternal()
+        return false
     }
 
     suspend fun connect(host: String, user: String, pass: String, share: String? = null): Boolean = withContext(Dispatchers.IO) {
+        connectionMutex.withLock {
+            connectLocked(host, user, pass, share)
+        }
+    }
+
+    private suspend fun connectLocked(
+        host: String,
+        user: String,
+        pass: String,
+        share: String?
+    ): Boolean {
         try {
             if (isConnected() && lastHost == host && lastUser == user && lastPass == pass) {
                 if (share != null && lastShare != share) {
-                    return@withContext connectShare(share)
+                    return connectShareLocked(share)
                 }
                 lastConnectionTime = System.currentTimeMillis()
-                return@withContext true
+                return true
             }
 
-            disconnect()
+            disconnectInternal()
             lastHost = host
             lastUser = user
             lastPass = pass
@@ -212,47 +232,40 @@ object SmbManager {
             session = connection?.authenticate(auth)
             if (share != null) {
                 diskShare = session?.connectShare(share) as? DiskShare
-                if (diskShare != null) {
-                    lastConnectionTime = System.currentTimeMillis()
-                    true
-                } else {
-                    false
+                if (diskShare == null) {
+                    disconnectInternal()
+                    return false
                 }
             } else {
-                lastConnectionTime = System.currentTimeMillis()
-                true
+                diskShare = null
             }
+            lastConnectionTime = System.currentTimeMillis()
+            clearCache()
+            return true
         } catch (e: Exception) {
             Log.w(TAG, "connect failed", e)
-            false
+            disconnectInternal()
+            return false
         }
     }
 
-    private suspend fun ensureConnected(): Boolean {
+    /**
+     * 返回当前是否可用；连接断开时会沿用最近一次凭据自动重连。只能在持有
+     * [connectionMutex] 且处于 IO 线程时调用。
+     */
+    private suspend fun ensureConnectedLocked(): Boolean {
         if (isConnected()) return true
-
-        val host = lastHost ?: return false
-        val user = lastUser ?: return false
-        val pass = lastPass ?: return false
-        val share = lastShare
-
-        repeat(3) { attempt ->
-            try {
-                disconnect()
-                val result = connect(host, user, pass, share)
-                if (result) return true
-            } catch (e: Exception) {
-                Log.w(TAG, "ensureConnected attempt #${attempt + 1} failed", e)
-            }
-            delay(500L * (attempt + 1))
-        }
-        return false
+        return tryReconnectLocked()
     }
 
     suspend fun listShares(): List<String> = withContext(Dispatchers.IO) {
-        if (!ensureConnected()) return@withContext emptyList()
-        val currentSession = session ?: return@withContext emptyList()
-        try {
+        connectionMutex.withLock { listSharesLocked() }
+    }
+
+    private suspend fun listSharesLocked(): List<String> {
+        if (!ensureConnectedLocked()) return emptyList()
+        val currentSession = session ?: return emptyList()
+        return try {
             val transport = SMBTransportFactories.SRVSVC.getTransport(currentSession)
             val serverService = ServerService(transport)
             val shares: List<NetShareInfo0> = serverService.shares0
@@ -286,12 +299,22 @@ object SmbManager {
     }
 
     suspend fun connectShare(share: String): Boolean = withContext(Dispatchers.IO) {
-        if (!ensureConnected()) return@withContext false
+        connectionMutex.withLock { connectShareLocked(share) }
+    }
+
+    private suspend fun connectShareLocked(share: String): Boolean {
+        if (!ensureConnectedLocked()) return false
         // 已连接到同一共享时直接返回，避免 close 重建导致并发操作失败
-        if (diskShare != null && lastShare == share) return@withContext true
-        val currentSession = session ?: return@withContext false
-        try {
-            diskShare?.close()
+        if (diskShare != null && lastShare == share) return true
+        val currentSession = session ?: return false
+        return try {
+            val oldShare = diskShare
+            diskShare = null
+            try {
+                oldShare?.close()
+            } catch (e: Exception) {
+                Log.w(TAG, "close previous share failed", e)
+            }
             diskShare = currentSession.connectShare(share) as? DiskShare
             lastShare = share
 
@@ -310,27 +333,31 @@ object SmbManager {
     }
 
     suspend fun listFiles(path: String, useCache: Boolean = true): List<FileModel> = withContext(Dispatchers.IO) {
+        connectionMutex.withLock { listFilesLocked(path, useCache) }
+    }
+
+    private suspend fun listFilesLocked(path: String, useCache: Boolean): List<FileModel> {
         val cacheKey = getCacheKey(path)
 
         if (useCache) {
             synchronized(cacheLock) {
                 val cached = directoryCache.get(cacheKey)
                 if (cached != null && System.currentTimeMillis() - cached.timestamp < cacheExpiryTime) {
-                    return@withContext cached.files
+                    return cached.files
                 }
             }
         }
 
-        if (!ensureConnected()) return@withContext emptyList()
+        if (!ensureConnectedLocked()) return emptyList()
 
-        var share = diskShare ?: return@withContext emptyList()
+        var share = diskShare ?: return emptyList()
 
-        try {
+        return try {
             val fileList = try {
                 share.list(path)
             } catch (e: Exception) {
-                if (ensureConnected()) {
-                    share = diskShare ?: return@withContext emptyList()
+                if (ensureConnectedLocked()) {
+                    share = diskShare ?: return emptyList()
                     share.list(path)
                 } else {
                     throw e
@@ -406,16 +433,15 @@ object SmbManager {
      * 特性：
      *  - 增量 emit：首批结果 ~百毫秒级可见，不再"整棵树扫完才出"
      *  - 跳过系统噪声目录（$RECYCLE.BIN 等）
-     *  - 有界并发（Semaphore）：多目录并行 list，深目录显著加速
+     *  - 有界并发（Semaphore）：缓存命中的目录并行遍历；共享上的 list 统一经过连接锁
      *  - 结果上限：命中 [SEARCH_MAX_RESULTS] 后停止，避免 UI 被压垮
      *  - 优先读取 [directoryCache] 中已缓存的目录，无需再走网络
      */
     fun searchRecursiveFlow(path: String, query: String): Flow<List<FileModel>> = channelFlow {
-        if (!ensureConnected()) {
-            send(emptyList())
-            return@channelFlow
+        val connected = withContext(Dispatchers.IO) {
+            connectionMutex.withLock { ensureConnectedLocked() }
         }
-        val share = diskShare ?: run {
+        if (!connected) {
             send(emptyList())
             return@channelFlow
         }
@@ -449,8 +475,16 @@ object SmbManager {
                             // 缓存里的 FileModel 已经解析好，直接过滤匹配即可
                             null to cached.files
                         } else {
-                            val raw = share.list(currentPath)
-                                .filter { it.fileName != "." && it.fileName != ".." }
+                            val raw = withContext(Dispatchers.IO) {
+                                connectionMutex.withLock {
+                                    if (!ensureConnectedLocked()) {
+                                        throw IllegalStateException("SMB connection unavailable")
+                                    }
+                                    diskShare?.list(currentPath)
+                                        ?.filter { it.fileName != "." && it.fileName != ".." }
+                                        ?: throw IllegalStateException("SMB share unavailable")
+                                }
+                            }
                             raw to null
                         }
                     }
@@ -575,94 +609,110 @@ object SmbManager {
     }
 
     suspend fun getInputStream(path: String): InputStream? = withContext(Dispatchers.IO) {
-        if (!ensureConnected()) return@withContext null
-        try {
-            val file = openFile(path) ?: return@withContext null
-            val stream = try {
-                file.inputStream
+        connectionMutex.withLock {
+            if (!ensureConnectedLocked()) return@withLock null
+            try {
+                val file = openFileLocked(path) ?: return@withLock null
+                val stream = try {
+                    file.inputStream
+                } catch (e: Exception) {
+                    runCatching { file.close() }
+                    throw e
+                }
+                SmbInputStream(stream, file)
             } catch (e: Exception) {
-                runCatching { file.close() }
-                throw e
+                Log.w(TAG, "getInputStream failed for $path", e)
+                null
             }
-            SmbInputStream(stream, file)
-        } catch (e: Exception) {
-            Log.w(TAG, "getInputStream failed for $path", e)
-            null
         }
     }
 
     suspend fun findSubtitles(videoPath: String): List<FileModel> = withContext(Dispatchers.IO) {
-        if (!ensureConnected()) return@withContext emptyList()
-        val share = diskShare ?: return@withContext emptyList()
-        try {
-            val parentPath = videoPath.substringBeforeLast('\\', "")
-            val videoBaseName = videoPath.substringAfterLast('\\').substringBeforeLast('.')
+        connectionMutex.withLock {
+            if (!ensureConnectedLocked()) return@withLock emptyList()
+            val share = diskShare ?: return@withLock emptyList()
+            try {
+                val parentPath = videoPath.substringBeforeLast('\\', "")
+                val videoBaseName = videoPath.substringAfterLast('\\').substringBeforeLast('.')
 
-            // 列出目录内所有字幕，按与视频名的相关度排序。
-            // 不再要求“字幕名必须以完整视频名开头”，避免
-            // Show.S01E01.1080p.mkv 找不到 Show.S01E01.chs.srt 这类常见命名。
-            share.list(parentPath)
-                .filter { fileInfo ->
-                    fileInfo.fileName.substringAfterLast('.', "").lowercase() in MediaSidecar.SUBTITLE_EXTENSIONS
-                }
-                .map { fileInfo ->
-                    val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
-                    FileModel(
-                        name = fileInfo.fileName,
-                        path = fullPath,
-                        isDirectory = false,
-                        size = fileInfo.endOfFile,
-                        lastModified = fileInfo.changeTime.toEpochMillis(),
-                        mimeType = "application/x-subrip",
-                        isSmb = true
+                // 列出目录内所有字幕，按与视频名的相关度排序。
+                // 不再要求“字幕名必须以完整视频名开头”，避免
+                // Show.S01E01.1080p.mkv 找不到 Show.S01E01.chs.srt 这类常见命名。
+                share.list(parentPath)
+                    .filter { fileInfo ->
+                        fileInfo.fileName.substringAfterLast('.', "").lowercase() in MediaSidecar.SUBTITLE_EXTENSIONS
+                    }
+                    .map { fileInfo ->
+                        val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
+                        FileModel(
+                            name = fileInfo.fileName,
+                            path = fullPath,
+                            isDirectory = false,
+                            size = fileInfo.endOfFile,
+                            lastModified = fileInfo.changeTime.toEpochMillis(),
+                            mimeType = "application/x-subrip",
+                            isSmb = true
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<FileModel> {
+                            MediaSidecar.relevance(videoBaseName, it.name.substringBeforeLast('.'))
+                        }.thenBy { it.name.lowercase() }
                     )
-                }
-                .sortedWith(
-                    compareByDescending<FileModel> {
-                        MediaSidecar.relevance(videoBaseName, it.name.substringBeforeLast('.'))
-                    }.thenBy { it.name.lowercase() }
-                )
-        } catch (e: Exception) {
-            Log.w(TAG, "findSubtitles failed", e)
-            emptyList()
+            } catch (e: Exception) {
+                Log.w(TAG, "findSubtitles failed", e)
+                emptyList()
+            }
         }
     }
 
     suspend fun findAudioTracks(videoPath: String): List<FileModel> = withContext(Dispatchers.IO) {
-        if (!ensureConnected()) return@withContext emptyList()
-        val share = diskShare ?: return@withContext emptyList()
-        try {
-            val parentPath = videoPath.substringBeforeLast('\\', "")
-            val videoBaseName = videoPath.substringAfterLast('\\').substringBeforeLast('.')
+        connectionMutex.withLock {
+            if (!ensureConnectedLocked()) return@withLock emptyList()
+            val share = diskShare ?: return@withLock emptyList()
+            try {
+                val parentPath = videoPath.substringBeforeLast('\\', "")
+                val videoBaseName = videoPath.substringAfterLast('\\').substringBeforeLast('.')
 
-            share.list(parentPath)
-                .filter { fileInfo ->
-                    fileInfo.fileName.substringAfterLast('.', "").lowercase() in MediaSidecar.AUDIO_TRACK_EXTENSIONS
-                }
-                .map { fileInfo ->
-                    val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
-                    FileModel(
-                        name = fileInfo.fileName,
-                        path = fullPath,
-                        isDirectory = false,
-                        size = fileInfo.endOfFile,
-                        lastModified = fileInfo.changeTime.toEpochMillis(),
-                        mimeType = "audio/*",
-                        isSmb = true
+                share.list(parentPath)
+                    .filter { fileInfo ->
+                        fileInfo.fileName.substringAfterLast('.', "").lowercase() in MediaSidecar.AUDIO_TRACK_EXTENSIONS
+                    }
+                    .map { fileInfo ->
+                        val fullPath = if (parentPath.isEmpty()) fileInfo.fileName else "$parentPath\\${fileInfo.fileName}"
+                        FileModel(
+                            name = fileInfo.fileName,
+                            path = fullPath,
+                            isDirectory = false,
+                            size = fileInfo.endOfFile,
+                            lastModified = fileInfo.changeTime.toEpochMillis(),
+                            mimeType = "audio/*",
+                            isSmb = true
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<FileModel> {
+                            MediaSidecar.relevance(videoBaseName, it.name.substringBeforeLast('.'))
+                        }.thenBy { it.name.lowercase() }
                     )
-                }
-                .sortedWith(
-                    compareByDescending<FileModel> {
-                        MediaSidecar.relevance(videoBaseName, it.name.substringBeforeLast('.'))
-                    }.thenBy { it.name.lowercase() }
-                )
-        } catch (e: Exception) {
-            Log.w(TAG, "findAudioTracks failed", e)
-            emptyList()
+            } catch (e: Exception) {
+                Log.w(TAG, "findAudioTracks failed", e)
+                emptyList()
+            }
         }
     }
 
-    fun openFile(path: String): File? {
+    /**
+     * 打开文件句柄。连接锁只保护建立句柄的过程；返回后的读取由调用方并发执行。
+     */
+    suspend fun openFile(path: String): File? = withContext(Dispatchers.IO) {
+        connectionMutex.withLock {
+            if (!ensureConnectedLocked()) return@withLock null
+            openFileLocked(path)
+        }
+    }
+
+    private fun openFileLocked(path: String): File? {
         val share = diskShare ?: return null
         return try {
             share.openFile(
@@ -679,13 +729,36 @@ object SmbManager {
         }
     }
 
-    fun getDiskShare(): DiskShare? = diskShare
+    data class FileMetadata(val size: Long, val lastModified: Long)
 
-    fun disconnect() {
-        disconnectInternal()
+    /**
+     * 读取单个文件的元数据（用于补全 SMB 列表里大小为 0 的条目）。
+     */
+    suspend fun getFileMetadata(path: String): FileMetadata? = withContext(Dispatchers.IO) {
+        connectionMutex.withLock {
+            if (!ensureConnectedLocked()) return@withLock null
+            try {
+                val info = diskShare?.getFileInformation(path) ?: return@withLock null
+                FileMetadata(
+                    size = info.standardInformation.endOfFile,
+                    lastModified = info.basicInformation.changeTime.toEpochMillis()
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "getFileMetadata failed for $path", e)
+                null
+            }
+        }
     }
 
-    private fun disconnectInternal() {
+    fun disconnect() {
+        runBlocking {
+            withContext(Dispatchers.IO) {
+                connectionMutex.withLock { disconnectInternal() }
+            }
+        }
+    }
+
+    private suspend fun disconnectInternal() {
         try {
             diskShare?.close()
         } catch (e: Exception) {

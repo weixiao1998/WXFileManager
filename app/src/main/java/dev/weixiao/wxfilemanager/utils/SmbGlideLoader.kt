@@ -60,17 +60,11 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
                     // If size is 0, try to get real size for better thumbnail generation
                     var currentModel = model
                     if (currentModel.size <= 0 && currentModel.isSmb) {
-                        val share = SmbManager.getDiskShare()
-                        if (share != null) {
-                            try {
-                                val info = share.getFileInformation(currentModel.path)
-                                currentModel = currentModel.copy(
-                                    size = info.standardInformation.endOfFile,
-                                    lastModified = info.basicInformation.changeTime.toEpochMillis()
-                                )
-                            } catch (e: Exception) {
-                                Log.w(TAG, "Failed to refresh file info for: ${currentModel.path}")
-                            }
+                        SmbManager.getFileMetadata(currentModel.path)?.let { info ->
+                            currentModel = currentModel.copy(
+                                size = info.size,
+                                lastModified = info.lastModified
+                            )
                         }
                     }
 
@@ -136,7 +130,7 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
             }
         }
 
-        private fun getVideoThumbnail(model: FileModel, requestedWidth: Int, requestedHeight: Int): Bitmap? {
+        private suspend fun getVideoThumbnail(model: FileModel, requestedWidth: Int, requestedHeight: Int): Bitmap? {
             val path = model.path
             // Scale up the requested size to support high-density screens
             val scaleFactor = 2
