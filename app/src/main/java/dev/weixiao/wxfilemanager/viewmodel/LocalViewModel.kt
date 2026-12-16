@@ -156,6 +156,10 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
         _viewMode.value = mode
     }
 
+    override fun refreshCurrentDirectory() {
+        loadFiles(_currentPath.value ?: return)
+    }
+
     private fun applyFilterAndSort() {
         val allFiles = _files.value ?: return
         _filteredFiles.value = FileModel.filterAndSort(allFiles, currentSearchQuery, currentSortMode)

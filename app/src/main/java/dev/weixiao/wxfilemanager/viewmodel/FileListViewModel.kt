@@ -11,4 +11,5 @@ interface FileListViewModel {
     fun setViewMode(mode: FileModel.ViewMode)
     fun setSortMode(mode: FileModel.SortMode)
     fun getSortMode(): FileModel.SortMode
+    fun refreshCurrentDirectory()
 }

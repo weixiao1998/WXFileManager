@@ -33,6 +33,7 @@
 - 搜索时每个未命中缓存的目录 `list`
 - `findSubtitles()`、`findAudioTracks()`、`getFileMetadata()`
 - `getInputStream()`、`openFile()` 中打开文件句柄的阶段
+- `createDirectory()`、`rename()`、`delete()` 等写操作（`delete` 对目录使用递归删除）
 
 公共入口负责在 IO 线程上获取连接锁，内部 `*Locked` 方法在已持有锁的前提下完成同一件事，
 避免 `ensureConnected()` → `connect()` → `connectShare()` 这类嵌套调用重复加锁或与重连互相打断。

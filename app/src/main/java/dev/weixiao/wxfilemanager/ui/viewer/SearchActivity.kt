@@ -78,9 +78,7 @@ class SearchActivity : AppCompatActivity() {
         isSmb = intent.getBooleanExtra("isSmb", false)
         smbShare = intent.getStringExtra("smb_share")
 
-        adapter = FileAdapter { file ->
-            handleFileClick(file)
-        }
+        adapter = FileAdapter(onItemClick = { file -> handleFileClick(file) })
 
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter

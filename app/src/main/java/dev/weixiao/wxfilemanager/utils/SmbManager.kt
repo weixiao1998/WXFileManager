@@ -750,6 +750,82 @@ object SmbManager {
         }
     }
 
+    suspend fun createDirectory(path: String): Boolean = withContext(Dispatchers.IO) {
+        connectionMutex.withLock {
+            if (!ensureConnectedLocked()) return@withLock false
+            val share = diskShare ?: return@withLock false
+            try {
+                if (share.fileExists(path) || share.folderExists(path)) return@withLock false
+                share.mkdir(path)
+                clearCache()
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "createDirectory failed for $path", e)
+                false
+            }
+        }
+    }
+
+    suspend fun rename(path: String, newPath: String, isDirectory: Boolean): Boolean = withContext(Dispatchers.IO) {
+        connectionMutex.withLock {
+            if (!ensureConnectedLocked()) return@withLock false
+            val share = diskShare ?: return@withLock false
+            try {
+                if (share.fileExists(newPath) || share.folderExists(newPath)) return@withLock false
+                val options = EnumSet.of(
+                    if (isDirectory) SMB2CreateOptions.FILE_DIRECTORY_FILE
+                    else SMB2CreateOptions.FILE_NON_DIRECTORY_FILE,
+                    SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+                )
+                val entry = share.open(
+                    path,
+                    EnumSet.of(AccessMask.DELETE),
+                    null,
+                    EnumSet.of(
+                        SMB2ShareAccess.FILE_SHARE_READ,
+                        SMB2ShareAccess.FILE_SHARE_WRITE,
+                        SMB2ShareAccess.FILE_SHARE_DELETE
+                    ),
+                    SMB2CreateDisposition.FILE_OPEN,
+                    options
+                )
+                try {
+                    entry.rename(newPath, false)
+                    clearCache()
+                    true
+                } finally {
+                    try {
+                        entry.close()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "close rename handle failed", e)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "rename failed from $path to $newPath", e)
+                false
+            }
+        }
+    }
+
+    suspend fun delete(path: String, isDirectory: Boolean): Boolean = withContext(Dispatchers.IO) {
+        connectionMutex.withLock {
+            if (!ensureConnectedLocked()) return@withLock false
+            val share = diskShare ?: return@withLock false
+            try {
+                if (isDirectory) {
+                    share.rmdir(path, true)
+                } else {
+                    share.rm(path)
+                }
+                clearCache()
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "delete failed for $path", e)
+                false
+            }
+        }
+    }
+
     fun disconnect() {
         runBlocking {
             withContext(Dispatchers.IO) {

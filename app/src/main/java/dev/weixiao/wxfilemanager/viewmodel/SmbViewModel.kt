@@ -371,6 +371,13 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
         _viewMode.value = mode
     }
 
+    override fun refreshCurrentDirectory() {
+        if (_viewState.value != ViewState.FILES) return
+        val path = _currentPath.value ?: ""
+        SmbManager.clearCacheForPath(path)
+        loadFiles(path, useCache = false)
+    }
+
     private fun applyFilterAndSort() {
         val allFiles = _files.value ?: return
         _filteredFiles.value = FileModel.filterAndSort(allFiles, currentSearchQuery, currentSortMode)

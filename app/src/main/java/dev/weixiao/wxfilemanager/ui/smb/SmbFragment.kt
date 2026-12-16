@@ -120,6 +120,7 @@ class SmbFragment : BaseFileListFragment() {
         }
 
         viewModel.viewState.observe(viewLifecycleOwner) { state ->
+            updateNewFolderActionVisibility()
             when (state) {
                 SmbViewModel.ViewState.SERVERS -> {
                     showServers(viewModel.servers.value ?: emptyList())
@@ -164,6 +165,9 @@ class SmbFragment : BaseFileListFragment() {
             }
         }
     }
+
+    override fun isNewFolderActionAvailable(): Boolean =
+        viewModel.viewState.value == SmbViewModel.ViewState.FILES
 
     override fun onResume() {
         super.onResume()

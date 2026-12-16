@@ -89,4 +89,18 @@
     <string name="player_rotate">旋转屏幕</string>
     <string name="player_speed_title">播放速度</string>
     <string name="player_scale_title">画面比例</string>
+
+    <!-- File actions -->
+    <string name="action_rename">重命名</string>
+    <string name="action_delete">删除</string>
+    <string name="action_create">创建</string>
+    <string name="new_folder">新建文件夹</string>
+    <string name="new_folder_title">新建文件夹</string>
+    <string name="rename_title">重命名</string>
+    <string name="file_name_hint">名称</string>
+    <string name="delete_title">确认删除</string>
+    <string name="delete_file_confirm">确定要删除文件「%1$s」吗？此操作无法撤销。</string>
+    <string name="delete_directory_confirm">确定要删除文件夹「%1$s」吗？其中的所有文件和子文件夹也会被永久删除。</string>
+    <string name="file_name_unchanged">名称未修改</string>
+    <string name="file_operation_in_progress">正在处理，请稍候</string>
 </resources>

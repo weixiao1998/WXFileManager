@@ -173,4 +173,29 @@ object SafManager {
         val doc = getTargetDocumentFile(context, rootUri, path)
         return doc?.uri
     }
+
+    fun createDirectory(context: Context, parentPath: String, name: String): Boolean {
+        val uriString = getSavedUriString(context, parentPath) ?: return false
+        val parent = getTargetDocumentFile(context, Uri.parse(uriString), parentPath) ?: return false
+        if (!parent.isDirectory || parent.findFile(name) != null) return false
+        return parent.createDirectory(name) != null
+    }
+
+    fun rename(context: Context, path: String, newName: String): Boolean {
+        val uriString = getSavedUriString(context, path) ?: return false
+        val rootUri = Uri.parse(uriString)
+        val target = getTargetDocumentFile(context, rootUri, path) ?: return false
+        val parentPath = path.substringBeforeLast('/', "")
+        if (parentPath != path && isRestrictedPath(parentPath)) {
+            val parent = getTargetDocumentFile(context, rootUri, parentPath)
+            if (parent?.findFile(newName) != null) return false
+        }
+        return target.renameTo(newName)
+    }
+
+    fun delete(context: Context, path: String): Boolean {
+        val uriString = getSavedUriString(context, path) ?: return false
+        val target = getTargetDocumentFile(context, Uri.parse(uriString), path) ?: return false
+        return target.delete()
+    }
 }

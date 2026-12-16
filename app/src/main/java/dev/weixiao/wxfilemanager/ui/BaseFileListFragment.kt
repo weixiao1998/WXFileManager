@@ -5,9 +5,12 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -18,17 +21,21 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.adapter.FileAdapter
+import dev.weixiao.wxfilemanager.databinding.DialogFileNameBinding
 import dev.weixiao.wxfilemanager.databinding.FragmentFileListBinding
 import dev.weixiao.wxfilemanager.databinding.SheetViewSettingsBinding
 import dev.weixiao.wxfilemanager.model.FileModel
+import dev.weixiao.wxfilemanager.utils.FileOperations
 import dev.weixiao.wxfilemanager.ui.viewer.ImageViewerActivity
 import dev.weixiao.wxfilemanager.ui.viewer.SearchActivity
 import dev.weixiao.wxfilemanager.ui.viewer.TextViewerActivity
 import dev.weixiao.wxfilemanager.ui.viewer.VlcVideoPlayerActivity
 import dev.weixiao.wxfilemanager.viewmodel.FileListViewModel
 import dev.weixiao.wxfilemanager.viewmodel.MainViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,6 +47,7 @@ abstract class BaseFileListFragment : Fragment() {
     protected lateinit var adapter: FileAdapter
     private val loadingRunnable = Runnable { binding.loadingIndicator.visibility = View.VISIBLE }
     private var viewSettingsDialog: BottomSheetDialog? = null
+    private var fileOperationInProgress = false
     protected val scrollPositions = mutableMapOf<String, Int>()
 
     protected abstract val fileListViewModel: FileListViewModel
@@ -66,9 +74,14 @@ abstract class BaseFileListFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        adapter = FileAdapter { file -> onItemClicked(file) }
+        adapter = FileAdapter(
+            onItemClick = { file -> onItemClicked(file) },
+            onItemLongClick = { file -> showFileActions(file) }
+        )
         binding.recyclerView.layoutManager = LinearLayoutManager(context)
         binding.recyclerView.adapter = adapter
+        binding.fabNewFolder.setOnClickListener { showCreateFolderDialog() }
+        updateNewFolderActionVisibility()
 
         fileListViewModel.viewMode.observe(viewLifecycleOwner) { mode ->
             adapter.setViewMode(mode)
@@ -117,6 +130,161 @@ abstract class BaseFileListFragment : Fragment() {
             binding.emptyText.visibility = if (files.isEmpty()) View.VISIBLE else View.GONE
             if (fileListViewModel.loading.value != true) {
                 restoreScrollPosition()
+            }
+        }
+    }
+
+    protected open fun isNewFolderActionAvailable(): Boolean = true
+
+    protected fun updateNewFolderActionVisibility() {
+        _binding?.fabNewFolder?.visibility =
+            if (isNewFolderActionAvailable()) View.VISIBLE else View.GONE
+    }
+
+    private fun showFileActions(file: FileModel) {
+        if (file.itemType != FileModel.ItemType.FILE) return
+        val actions = arrayOf(
+            getString(R.string.action_rename),
+            getString(R.string.action_delete)
+        )
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(file.name)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> showRenameDialog(file)
+                    1 -> confirmDelete(file)
+                }
+            }
+            .show()
+    }
+
+    private fun showCreateFolderDialog() {
+        val parentPath = fileListViewModel.currentPath.value ?: return
+        val smb = isSmb()
+        showNameDialog(
+            title = getString(R.string.new_folder_title),
+            confirmLabel = getString(R.string.action_create),
+            initialName = "",
+            validate = { name -> FileOperations.validateName(name, smb) }
+        ) { name ->
+            executeFileOperation {
+                FileOperations.createFolder(
+                    requireContext().applicationContext,
+                    parentPath,
+                    smb,
+                    name
+                )
+            }
+        }
+    }
+
+    private fun showRenameDialog(file: FileModel) {
+        val smb = isSmb()
+        showNameDialog(
+            title = getString(R.string.rename_title),
+            confirmLabel = getString(R.string.action_rename),
+            initialName = file.name,
+            validate = { name ->
+                FileOperations.validateName(name, smb)
+                    ?: if (name.trim() == file.name) getString(R.string.file_name_unchanged) else null
+            }
+        ) { name ->
+            executeFileOperation {
+                FileOperations.rename(
+                    requireContext().applicationContext,
+                    file,
+                    name
+                )
+            }
+        }
+    }
+
+    private fun showNameDialog(
+        title: String,
+        confirmLabel: String,
+        initialName: String,
+        validate: (String) -> String?,
+        onConfirmed: (String) -> Unit
+    ) {
+        val dialogBinding = DialogFileNameBinding.inflate(layoutInflater)
+        dialogBinding.nameInput.setText(initialName)
+        dialogBinding.nameInput.setSelection(initialName.length)
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setView(dialogBinding.root)
+            .setPositiveButton(confirmLabel, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialogBinding.nameInputLayout.error = null
+            dialogBinding.nameInput.doAfterTextChanged {
+                dialogBinding.nameInputLayout.error = null
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = dialogBinding.nameInput.text?.toString().orEmpty()
+                val error = validate(name)
+                if (error != null) {
+                    dialogBinding.nameInputLayout.error = error
+                } else {
+                    dialog.dismiss()
+                    onConfirmed(name)
+                }
+            }
+            dialogBinding.nameInput.requestFocus()
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        }
+        dialog.show()
+    }
+
+    private fun confirmDelete(file: FileModel) {
+        val message = if (file.isDirectory) {
+            getString(R.string.delete_directory_confirm, file.name)
+        } else {
+            getString(R.string.delete_file_confirm, file.name)
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.delete_title)
+            .setMessage(message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.action_delete) { _, _ ->
+                executeFileOperation {
+                    FileOperations.delete(requireContext().applicationContext, file)
+                }
+            }
+            .show()
+    }
+
+    private fun executeFileOperation(operation: suspend () -> FileOperations.Result) {
+        if (fileOperationInProgress) {
+            Toast.makeText(
+                requireContext(),
+                R.string.file_operation_in_progress,
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        fileOperationInProgress = true
+        viewLifecycleOwner.lifecycleScope.launch {
+            var result: FileOperations.Result? = null
+            try {
+                result = operation()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                result = FileOperations.Result.Error(e.localizedMessage ?: "操作失败")
+            } finally {
+                fileOperationInProgress = false
+            }
+            val finished = result ?: return@launch
+            when (finished) {
+                is FileOperations.Result.Success -> {
+                    Toast.makeText(requireContext(), finished.message, Toast.LENGTH_SHORT).show()
+                    fileListViewModel.refreshCurrentDirectory()
+                }
+                is FileOperations.Result.Error -> {
+                    Toast.makeText(requireContext(), finished.message, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

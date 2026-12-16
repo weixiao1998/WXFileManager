@@ -22,7 +22,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
+class FileAdapter(
+    private val onItemClick: (FileModel) -> Unit,
+    private val onItemLongClick: ((FileModel) -> Unit)? = null
+) :
     ListAdapter<FileModel, FileAdapter.FileViewHolder>(FileDiffCallback()) {
 
     private var currentViewMode: FileModel.ViewMode = FileModel.ViewMode.LIST_MEDIUM
@@ -94,7 +97,7 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
         override val infoView: TextView get() = binding.fileInfo
 
         override fun bind(file: FileModel, viewMode: FileModel.ViewMode) {
-            bindCommon(this, file, viewMode, onItemClick)
+            bindCommon(this, file, viewMode, onItemClick, onItemLongClick)
             bindListInfo(binding, file)
         }
     }
@@ -106,7 +109,7 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
         override val infoView: TextView get() = binding.fileInfo
 
         override fun bind(file: FileModel, viewMode: FileModel.ViewMode) {
-            bindCommon(this, file, viewMode, onItemClick)
+            bindCommon(this, file, viewMode, onItemClick, onItemLongClick)
             // Grid 模式始终不显示 info 行
             binding.fileInfo.visibility = View.GONE
         }
@@ -144,7 +147,8 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
             holder: FileViewHolder,
             file: FileModel,
             viewMode: FileModel.ViewMode,
-            onItemClick: (FileModel) -> Unit
+            onItemClick: (FileModel) -> Unit,
+            onItemLongClick: ((FileModel) -> Unit)?
         ) {
             holder.nameView.text = file.name
             val isMedia = file.isImage || file.isVideo
@@ -182,6 +186,16 @@ class FileAdapter(private val onItemClick: (FileModel) -> Unit) :
             }
 
             holder.itemView.setOnClickListener { onItemClick(file) }
+            if (onItemLongClick != null && file.itemType == FileModel.ItemType.FILE) {
+                holder.itemView.isLongClickable = true
+                holder.itemView.setOnLongClickListener {
+                    onItemLongClick(file)
+                    true
+                }
+            } else {
+                holder.itemView.isLongClickable = false
+                holder.itemView.setOnLongClickListener(null)
+            }
         }
 
         private fun bindListInfo(binding: ItemFileListBinding, file: FileModel) {
