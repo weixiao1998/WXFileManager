@@ -42,7 +42,7 @@ app/src/main/java/dev/weixiao/wxfilemanager/
 
 ### 环境要求
 
-- 支持 AGP 9.2 / Gradle 9.5 的 Android Studio 版本
+- 支持 AGP 9.5 / Gradle 9.9 的 Android Studio 版本
 - JDK 21
 - Android SDK Platform 36
 
