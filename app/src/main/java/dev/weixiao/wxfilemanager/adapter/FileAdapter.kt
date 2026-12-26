@@ -155,7 +155,7 @@ class FileAdapter(
             onItemLongClick: ((FileModel) -> Unit)?
         ) {
             holder.nameView.text = file.name
-            val isMedia = file.isImage || file.isVideo
+            val isMedia = !file.isDirectory && (file.isImage || file.isVideo)
             holder.updateIconSize(viewMode)
 
             val iconStyle = resolveIconStyle(file)

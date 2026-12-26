@@ -1,4 +1,4 @@
-﻿package dev.weixiao.wxfilemanager.adapter
+package dev.weixiao.wxfilemanager.adapter
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -12,6 +12,8 @@ import dev.weixiao.wxfilemanager.utils.SafManager
 
 class ImagePagerAdapter(private val onItemClick: () -> Unit) : ListAdapter<FileModel, ImagePagerAdapter.ViewHolder>(DiffCallback()) {
 
+    private val attachedHolders = mutableSetOf<ViewHolder>()
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemImageViewerBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return ViewHolder(binding)
@@ -21,12 +23,35 @@ class ImagePagerAdapter(private val onItemClick: () -> Unit) : ListAdapter<FileM
         holder.bind(getItem(position))
     }
 
+    override fun onViewAttachedToWindow(holder: ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        attachedHolders.add(holder)
+    }
+
+    override fun onViewDetachedFromWindow(holder: ViewHolder) {
+        attachedHolders.remove(holder)
+        holder.resetZoom()
+        super.onViewDetachedFromWindow(holder)
+    }
+
+    override fun onViewRecycled(holder: ViewHolder) {
+        attachedHolders.remove(holder)
+        holder.resetZoom()
+        super.onViewRecycled(holder)
+    }
+
+    fun resetAllZoom() {
+        attachedHolders.forEach { it.resetZoom() }
+    }
+
     inner class ViewHolder(private val binding: ItemImageViewerBinding) : RecyclerView.ViewHolder(binding.root) {
         init {
-            binding.root.setOnClickListener { onItemClick() }
+            binding.imageView.setOnClickListener { onItemClick() }
         }
 
         fun bind(file: FileModel) {
+            binding.imageView.resetZoom()
+
             val loadModel: Any = if (file.isSmb) {
                 file
             } else {
@@ -42,6 +67,10 @@ class ImagePagerAdapter(private val onItemClick: () -> Unit) : ListAdapter<FileM
                 .placeholder(android.R.drawable.ic_menu_gallery)
                 .error(android.R.drawable.ic_menu_close_clear_cancel)
                 .into(binding.imageView)
+        }
+
+        fun resetZoom() {
+            binding.imageView.resetZoom()
         }
     }
 

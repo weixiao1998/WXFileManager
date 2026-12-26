@@ -61,6 +61,7 @@ class ImageViewerActivity : AppCompatActivity() {
             override fun onPageSelected(position: Int) {
                 updateTitle(imageList.getOrNull(position)?.name ?: "")
                 updateProgress(position, imageList.size)
+                adapter.resetAllZoom()
             }
         })
 

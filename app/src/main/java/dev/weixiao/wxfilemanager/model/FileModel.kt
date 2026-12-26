@@ -30,10 +30,11 @@ data class FileModel(
     }
 
     val isImage: Boolean
-        get() = mimeType?.startsWith("image/") == true
+        get() = !isDirectory && mimeType?.startsWith("image/") == true
 
     val isVideo: Boolean
         get() {
+            if (isDirectory) return false
             if (mimeType?.startsWith("video/") == true) return true
             val extension = name.substringAfterLast('.', "").lowercase()
             return extension in VIDEO_EXTENSIONS

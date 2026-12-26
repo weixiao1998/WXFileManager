@@ -84,6 +84,15 @@ class FileModelTest {
         assertFalse(dir("app.apk").isApk)
     }
 
+    @Test
+    fun directoriesWithMediaSuffixesAreNotTreatedAsMediaFiles() {
+        assertFalse(dir("clip.mp4").isVideo)
+        assertFalse(dir("movie.MKV").isVideo)
+        assertFalse(dir("photo.jpg", mimeType = "image/jpeg").isImage)
+        assertTrue(file("clip.mp4").isVideo)
+        assertTrue(file("photo.JPG", mimeType = "image/jpeg").isImage)
+    }
+
     private fun file(
         name: String,
         size: Long = 0,
@@ -98,11 +107,12 @@ class FileModelTest {
         mimeType = mimeType
     )
 
-    private fun dir(name: String) = FileModel(
+    private fun dir(name: String, mimeType: String? = null) = FileModel(
         name = name,
         path = "/tmp/$name",
         isDirectory = true,
         size = 0,
-        lastModified = 0
+        lastModified = 0,
+        mimeType = mimeType
     )
 }
