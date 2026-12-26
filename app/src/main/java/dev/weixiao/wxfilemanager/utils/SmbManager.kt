@@ -616,7 +616,11 @@ object SmbManager {
                 val stream = try {
                     file.inputStream
                 } catch (e: Exception) {
-                    runCatching { file.close() }
+                    try {
+                        file.close()
+                    } catch (_: Exception) {
+                        // Preserve the original open failure below.
+                    }
                     throw e
                 }
                 SmbInputStream(stream, file)

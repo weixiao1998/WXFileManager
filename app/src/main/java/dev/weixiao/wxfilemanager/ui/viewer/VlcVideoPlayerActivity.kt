@@ -629,7 +629,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
                     } else {
                         val duration = mediaPlayer?.length ?: 0L
                         if (duration > 0) {
-                            val position = (progress * duration / 1000L).toLong()
+                            val position = progress * duration / 1000L
                             mediaPlayer?.setTime(position)
                             showSeekHint(position, duration)
                         }
@@ -658,7 +658,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
                     } else {
                         val duration = mediaPlayer?.length ?: 0L
                         if (duration > 0) {
-                            val position = (progress * duration / 1000L).toLong()
+                            val position = progress * duration / 1000L
                             mediaPlayer?.setTime(position)
                             showSeekHint(position, duration)
                         }
@@ -1104,7 +1104,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
             val newPos = (player.position + offsetPercent).coerceIn(0f, 1f)
             player.position = newPos
         } else {
-            val newPosition = (player.time + offsetMs).coerceIn(0, player.length.toLong())
+            val newPosition = (player.time + offsetMs).coerceIn(0, player.length)
             player.setTime(newPosition)
         }
     }

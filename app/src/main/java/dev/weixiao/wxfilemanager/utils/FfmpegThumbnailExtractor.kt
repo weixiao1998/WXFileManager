@@ -48,7 +48,7 @@ private suspend fun extractImpl(context: Context, uri: Uri, width: Int, height: 
             "file" -> uri.path
             "smb" -> {
                 tmpFile = copySmbHeader(context, uri) ?: return null
-                tmpFile!!.absolutePath
+                tmpFile.absolutePath
             }
             else -> return null
         }

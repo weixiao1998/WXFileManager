@@ -266,17 +266,15 @@ abstract class BaseFileListFragment : Fragment() {
         }
         fileOperationInProgress = true
         viewLifecycleOwner.lifecycleScope.launch {
-            var result: FileOperations.Result? = null
-            try {
-                result = operation()
+            val finished = try {
+                operation()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                result = FileOperations.Result.Error(e.localizedMessage ?: "操作失败")
+                FileOperations.Result.Error(e.localizedMessage ?: "操作失败")
             } finally {
                 fileOperationInProgress = false
             }
-            val finished = result ?: return@launch
             when (finished) {
                 is FileOperations.Result.Success -> {
                     Toast.makeText(requireContext(), finished.message, Toast.LENGTH_SHORT).show()
