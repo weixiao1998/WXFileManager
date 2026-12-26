@@ -21,7 +21,7 @@ swiperefreshlayout = "1.1.0"
 documentfile = "1.0.1"
 juniversalchardet = "2.5.0"
 prism4j = "2.0.0"
-securityCrypto = "1.1.0-alpha06"
+securityCrypto = "1.1.0"
 
 [libraries]
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
