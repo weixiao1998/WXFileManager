@@ -1,0 +1,59 @@
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    # Keep the number of grouped PRs small, while separating upgrades that
+    # need different regression checks. Major updates stay as individual PRs.
+    groups:
+      build-tooling:
+        patterns:
+          - "com.android.application"
+          - "com.android.tools.build:*"
+          - "org.gradle.toolchains.*"
+        update-types:
+          - "minor"
+          - "patch"
+      kotlin-stack:
+        patterns:
+          - "org.jetbrains.kotlin:*"
+          - "org.jetbrains.kotlin.*"
+          - "org.jetbrains.kotlinx:*"
+        update-types:
+          - "minor"
+          - "patch"
+      androidx:
+        patterns:
+          - "androidx.*"
+          - "junit:*"
+        update-types:
+          - "minor"
+          - "patch"
+      media-and-ui:
+        patterns:
+          - "com.google.android.material:*"
+          - "com.github.bumptech.glide:*"
+          - "org.videolan.android:*"
+          - "com.github.wseemann:*"
+        update-types:
+          - "minor"
+          - "patch"
+      runtime-libraries:
+        patterns:
+          - "com.hierynomus:*"
+          - "com.rapid7.client:*"
+          - "com.google.code.gson:*"
+          - "org.bouncycastle:*"
+          - "com.google.guava:*"
+          - "commons-io:*"
+          - "org.apache.commons:*"
+          - "com.github.albfernandez:*"
+          - "io.noties:*"
+        update-types:
+          - "minor"
+          - "patch"
