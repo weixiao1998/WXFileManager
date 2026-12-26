@@ -13,6 +13,7 @@ import com.bumptech.glide.load.model.ModelLoader
 import com.bumptech.glide.load.model.ModelLoaderFactory
 import com.bumptech.glide.load.model.MultiModelLoaderFactory
 import com.bumptech.glide.signature.ObjectKey
+import dev.weixiao.wxfilemanager.model.FileKind
 import dev.weixiao.wxfilemanager.model.FileModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -68,7 +69,7 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
                         }
                     }
 
-                    if (currentModel.isVideo) {
+                    if (currentModel.kind == FileKind.VIDEO) {
                         // 先尝试 MMR（通过 MediaDataSource 随机访问完整文件，不受截断影响）
                         var bitmap: Bitmap? = getVideoThumbnail(currentModel, width, height)
                         if (bitmap == null) {

@@ -63,34 +63,57 @@ class FileModelTest {
 
     @Test
     fun detectsPreviewableFileTypes() {
-        assertTrue(file("clip.MKV").isVideo)
-        assertTrue(file("clip.bin", mimeType = "video/mp4").isVideo)
-        assertTrue(file("photo.JPG", mimeType = "image/jpeg").isImage)
-        assertTrue(file("README").isText)
-        assertTrue(file("config.json").isText)
-        assertTrue(file("notes.txt").isText)
-        assertFalse(dir("docs").isText)
+        assertEquals(FileKind.VIDEO, file("clip.MKV").kind)
+        assertEquals(FileKind.VIDEO, file("clip.bin", mimeType = "video/mp4").kind)
+        assertEquals(FileKind.IMAGE, file("photo.JPG", mimeType = "image/jpeg").kind)
+        assertEquals(FileKind.TEXT, file("README").kind)
+        assertEquals(FileKind.TEXT, file("config.json").kind)
+        assertEquals(FileKind.TEXT, file("notes.txt").kind)
+        assertEquals(FileKind.DIRECTORY, dir("docs").kind)
     }
 
     @Test
     fun detectsAdditionalFileTypes() {
-        assertTrue(file("song.FLAC").isAudio)
-        assertTrue(file("voice.bin", mimeType = "audio/mpeg").isAudio)
-        assertTrue(file("backup.7Z").isArchive)
-        assertTrue(file("app.APK").isApk)
-        assertFalse(file("app.apk.tmp").isApk)
-        assertFalse(dir("music.mp3").isAudio)
-        assertFalse(dir("backup.zip").isArchive)
-        assertFalse(dir("app.apk").isApk)
+        assertEquals(FileKind.AUDIO, file("song.FLAC").kind)
+        assertEquals(FileKind.AUDIO, file("voice.bin", mimeType = "audio/mpeg").kind)
+        assertEquals(FileKind.ARCHIVE, file("backup.7Z").kind)
+        assertEquals(FileKind.APK, file("app.APK").kind)
+        assertEquals(FileKind.OTHER, file("app.apk.tmp").kind)
+        assertEquals(FileKind.DIRECTORY, dir("music.mp3").kind)
+        assertEquals(FileKind.DIRECTORY, dir("backup.zip").kind)
+        assertEquals(FileKind.DIRECTORY, dir("app.apk").kind)
     }
 
     @Test
-    fun directoriesWithMediaSuffixesAreNotTreatedAsMediaFiles() {
-        assertFalse(dir("clip.mp4").isVideo)
-        assertFalse(dir("movie.MKV").isVideo)
-        assertFalse(dir("photo.jpg", mimeType = "image/jpeg").isImage)
-        assertTrue(file("clip.mp4").isVideo)
-        assertTrue(file("photo.JPG", mimeType = "image/jpeg").isImage)
+    fun directoriesAlwaysWinOverSuffixOrMimeType() {
+        assertEquals(FileKind.DIRECTORY, dir("clip.mp4").kind)
+        assertEquals(FileKind.DIRECTORY, dir("movie.MKV").kind)
+        assertEquals(FileKind.DIRECTORY, dir("photo.jpg", mimeType = "image/jpeg").kind)
+        assertEquals(FileKind.VIDEO, file("clip.mp4").kind)
+        assertEquals(FileKind.IMAGE, file("photo.JPG", mimeType = "image/jpeg").kind)
+    }
+
+    @Test
+    fun classificationIsCaseInsensitiveAndUsesOnePrimaryKind() {
+        assertEquals(FileKind.VIDEO, file("clip.bin", mimeType = "VIDEO/MP4").kind)
+        assertEquals(
+            FileKind.IMAGE,
+            file("photo.txt", mimeType = "image/jpeg").kind
+        )
+        assertEquals(
+            FileKind.VIDEO,
+            file("clip.txt", mimeType = "video/mp4").kind
+        )
+        assertEquals(
+            FileKind.VIDEO,
+            file("song.mp3", mimeType = "video/mp4").kind
+        )
+        assertEquals(
+            FileKind.ARCHIVE,
+            file("app.zip", mimeType = "application/vnd.android.package-archive").kind
+        )
+        assertEquals(FileKind.OTHER, file("README.bin").kind)
+        assertEquals(FileKind.TEXT, file("data", mimeType = "application/json").kind)
     }
 
     private fun file(

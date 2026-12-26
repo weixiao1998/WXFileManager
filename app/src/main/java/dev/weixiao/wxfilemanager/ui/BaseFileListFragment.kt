@@ -27,6 +27,7 @@ import dev.weixiao.wxfilemanager.adapter.FileAdapter
 import dev.weixiao.wxfilemanager.databinding.DialogFileNameBinding
 import dev.weixiao.wxfilemanager.databinding.FragmentFileListBinding
 import dev.weixiao.wxfilemanager.databinding.SheetViewSettingsBinding
+import dev.weixiao.wxfilemanager.model.FileKind
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.FileOperations
 import dev.weixiao.wxfilemanager.ui.viewer.ImageViewerActivity
@@ -288,31 +289,35 @@ abstract class BaseFileListFragment : Fragment() {
     }
 
     protected fun handleFileClick(file: FileModel) {
-        if (file.isImage) {
-            val imageList = fileListViewModel.filteredFiles.value?.filter { it.isImage } ?: emptyList()
-            val position = imageList.indexOfFirst { it.path == file.path }.coerceAtLeast(0)
-            val intent = Intent(requireContext(), ImageViewerActivity::class.java).apply {
-                putParcelableArrayListExtra("imageList", ArrayList(imageList))
-                putExtra("position", position)
+        when (file.kind) {
+            FileKind.IMAGE -> {
+                val imageList = fileListViewModel.filteredFiles.value
+                    ?.filter { it.kind == FileKind.IMAGE } ?: emptyList()
+                val position = imageList.indexOfFirst { it.path == file.path }.coerceAtLeast(0)
+                val intent = Intent(requireContext(), ImageViewerActivity::class.java).apply {
+                    putParcelableArrayListExtra("imageList", ArrayList(imageList))
+                    putExtra("position", position)
+                }
+                startActivity(intent)
             }
-            startActivity(intent)
-        } else if (file.isVideo) {
-            val intent = Intent(requireContext(), VlcVideoPlayerActivity::class.java).apply {
-                putExtra("name", file.name)
-                putExtra("path", file.path)
-                putExtra("isSmb", isSmb())
+            FileKind.VIDEO -> {
+                val intent = Intent(requireContext(), VlcVideoPlayerActivity::class.java).apply {
+                    putExtra("name", file.name)
+                    putExtra("path", file.path)
+                    putExtra("isSmb", isSmb())
+                }
+                startActivity(intent)
             }
-            startActivity(intent)
-        } else if (file.isText) {
-            val intent = Intent(requireContext(), TextViewerActivity::class.java).apply {
-                putExtra("name", file.name)
-                putExtra("path", file.path)
-                putExtra("isSmb", isSmb())
-                putExtra("size", file.size)
+            FileKind.TEXT -> {
+                val intent = Intent(requireContext(), TextViewerActivity::class.java).apply {
+                    putExtra("name", file.name)
+                    putExtra("path", file.path)
+                    putExtra("isSmb", isSmb())
+                    putExtra("size", file.size)
+                }
+                startActivity(intent)
             }
-            startActivity(intent)
-        } else {
-            openUnsupportedFile(file)
+            else -> openUnsupportedFile(file)
         }
     }
 

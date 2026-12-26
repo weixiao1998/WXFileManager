@@ -17,6 +17,7 @@ import com.bumptech.glide.Glide
 import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.databinding.ItemFileGridBinding
 import dev.weixiao.wxfilemanager.databinding.ItemFileListBinding
+import dev.weixiao.wxfilemanager.model.FileKind
 import dev.weixiao.wxfilemanager.model.FileModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -155,10 +156,11 @@ class FileAdapter(
             onItemLongClick: ((FileModel) -> Unit)?
         ) {
             holder.nameView.text = file.name
-            val isMedia = !file.isDirectory && (file.isImage || file.isVideo)
+            val kind = file.kind
+            val isMedia = kind == FileKind.IMAGE || kind == FileKind.VIDEO
             holder.updateIconSize(viewMode)
 
-            val iconStyle = resolveIconStyle(file)
+            val iconStyle = resolveIconStyle(file, kind)
             val context = holder.iconView.context
             ViewCompat.setBackgroundTintList(
                 holder.iconView,
@@ -231,54 +233,56 @@ class FileAdapter(
             val contentColorRes: Int
         )
 
-        private fun resolveIconStyle(file: FileModel): FileIconStyle = when {
-            file.itemType == FileModel.ItemType.SERVER -> style(
+        private fun resolveIconStyle(file: FileModel, kind: FileKind): FileIconStyle = when (file.itemType) {
+            FileModel.ItemType.SERVER -> style(
                 R.drawable.ic_server,
                 R.color.file_icon_server_container,
                 R.color.file_icon_server_content
             )
-            file.itemType == FileModel.ItemType.SHARE -> folderStyle()
-            file.itemType == FileModel.ItemType.ADD_BUTTON -> style(
+            FileModel.ItemType.SHARE -> folderStyle()
+            FileModel.ItemType.ADD_BUTTON -> style(
                 R.drawable.ic_add,
                 R.color.md_primary,
                 R.color.md_on_primary
             )
-            file.isDirectory -> folderStyle()
-            file.isImage -> style(
-                R.drawable.ic_image,
-                R.color.file_icon_image_container,
-                R.color.file_icon_image_content
-            )
-            file.isVideo -> style(
-                R.drawable.ic_video,
-                R.color.file_icon_video_container,
-                R.color.file_icon_video_content
-            )
-            file.isAudio -> style(
-                R.drawable.ic_audio,
-                R.color.file_icon_audio_container,
-                R.color.file_icon_audio_content
-            )
-            file.isArchive -> style(
-                R.drawable.ic_archive,
-                R.color.file_icon_archive_container,
-                R.color.file_icon_archive_content
-            )
-            file.isApk -> style(
-                R.drawable.ic_apk,
-                R.color.file_icon_apk_container,
-                R.color.file_icon_apk_content
-            )
-            file.isText -> style(
-                R.drawable.ic_text,
-                R.color.file_icon_text_container,
-                R.color.file_icon_text_content
-            )
-            else -> style(
-                R.drawable.ic_file,
-                R.color.file_icon_file_container,
-                R.color.file_icon_file_content
-            )
+            FileModel.ItemType.FILE -> when (kind) {
+                FileKind.DIRECTORY -> folderStyle()
+                FileKind.IMAGE -> style(
+                    R.drawable.ic_image,
+                    R.color.file_icon_image_container,
+                    R.color.file_icon_image_content
+                )
+                FileKind.VIDEO -> style(
+                    R.drawable.ic_video,
+                    R.color.file_icon_video_container,
+                    R.color.file_icon_video_content
+                )
+                FileKind.AUDIO -> style(
+                    R.drawable.ic_audio,
+                    R.color.file_icon_audio_container,
+                    R.color.file_icon_audio_content
+                )
+                FileKind.ARCHIVE -> style(
+                    R.drawable.ic_archive,
+                    R.color.file_icon_archive_container,
+                    R.color.file_icon_archive_content
+                )
+                FileKind.APK -> style(
+                    R.drawable.ic_apk,
+                    R.color.file_icon_apk_container,
+                    R.color.file_icon_apk_content
+                )
+                FileKind.TEXT -> style(
+                    R.drawable.ic_text,
+                    R.color.file_icon_text_container,
+                    R.color.file_icon_text_content
+                )
+                FileKind.OTHER -> style(
+                    R.drawable.ic_file,
+                    R.color.file_icon_file_container,
+                    R.color.file_icon_file_content
+                )
+            }
         }
 
         private fun folderStyle() = style(

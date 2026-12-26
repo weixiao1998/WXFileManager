@@ -60,6 +60,7 @@ import dev.weixiao.wxfilemanager.databinding.ActivityVlcVideoPlayerBinding
 import dev.weixiao.wxfilemanager.databinding.DialogTrackOptionsBinding
 import dev.weixiao.wxfilemanager.databinding.ItemTrackOptionBinding
 import dev.weixiao.wxfilemanager.databinding.ItemTrackSectionBinding
+import dev.weixiao.wxfilemanager.model.FileKind
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.MediaSidecar
 import dev.weixiao.wxfilemanager.utils.OrientationSupport
@@ -456,7 +457,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
                     }
                 }
 
-                videoList = files.filter { it.isVideo }.sortedBy { it.name.lowercase() }
+                videoList = files.filter { it.kind == FileKind.VIDEO }.sortedBy { it.name.lowercase() }
                 currentEpisodePosition = videoList.indexOfFirst { it.path == this@VlcVideoPlayerActivity.currentPath }
 
                 withContext(Dispatchers.Main) {

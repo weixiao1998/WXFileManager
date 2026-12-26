@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.adapter.FileAdapter
 import dev.weixiao.wxfilemanager.databinding.ActivitySearchBinding
+import dev.weixiao.wxfilemanager.model.FileKind
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.SafManager
 import dev.weixiao.wxfilemanager.utils.SearchLimits
@@ -299,7 +300,7 @@ class SearchActivity : AppCompatActivity() {
 
     private fun handleFileClick(file: FileModel) {
         hideKeyboard()
-        if (file.isDirectory) {
+        if (file.kind == FileKind.DIRECTORY) {
             val intent = android.content.Intent(this, dev.weixiao.wxfilemanager.MainActivity::class.java).apply {
                 flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("navigate_path", file.path)
@@ -315,34 +316,41 @@ class SearchActivity : AppCompatActivity() {
             return
         }
 
-        if (file.isImage) {
-            val imageList = adapter.currentList.filter { it.isImage }
-            val position = imageList.indexOfFirst { it.path == file.path }.coerceAtLeast(0)
+        when (file.kind) {
+            FileKind.IMAGE -> {
+                val imageList = adapter.currentList.filter { it.kind == FileKind.IMAGE }
+                val position = imageList.indexOfFirst { it.path == file.path }.coerceAtLeast(0)
 
-            val intent = android.content.Intent(this, ImageViewerActivity::class.java).apply {
-                putParcelableArrayListExtra("imageList", ArrayList(imageList))
-                putExtra("position", position)
+                val intent = android.content.Intent(this, ImageViewerActivity::class.java).apply {
+                    putParcelableArrayListExtra("imageList", ArrayList(imageList))
+                    putExtra("position", position)
+                }
+                startActivity(intent)
             }
-            startActivity(intent)
-        } else if (file.isVideo) {
-            val intent = android.content.Intent(this, VlcVideoPlayerActivity::class.java).apply {
-                putExtra("name", file.name)
-                putExtra("path", file.path)
-                putExtra("isSmb", file.isSmb)
+            FileKind.VIDEO -> {
+                val intent = android.content.Intent(this, VlcVideoPlayerActivity::class.java).apply {
+                    putExtra("name", file.name)
+                    putExtra("path", file.path)
+                    putExtra("isSmb", file.isSmb)
+                }
+                startActivity(intent)
             }
-            startActivity(intent)
-        } else if (file.isText) {
-            val intent = android.content.Intent(this, TextViewerActivity::class.java).apply {
-                putExtra("name", file.name)
-                putExtra("path", file.path)
-                putExtra("isSmb", file.isSmb)
-                putExtra("size", file.size)
+            FileKind.TEXT -> {
+                val intent = android.content.Intent(this, TextViewerActivity::class.java).apply {
+                    putExtra("name", file.name)
+                    putExtra("path", file.path)
+                    putExtra("isSmb", file.isSmb)
+                    putExtra("size", file.size)
+                }
+                startActivity(intent)
             }
-            startActivity(intent)
-        } else if (file.isSmb) {
-            showSmbFileOpenDialog(file)
-        } else {
-            dev.weixiao.wxfilemanager.utils.FileOpener.openWithExternalApp(this, file)
+            else -> {
+                if (file.isSmb) {
+                    showSmbFileOpenDialog(file)
+                } else {
+                    dev.weixiao.wxfilemanager.utils.FileOpener.openWithExternalApp(this, file)
+                }
+            }
         }
     }
 

@@ -3,6 +3,17 @@ package dev.weixiao.wxfilemanager.model
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 
+enum class FileKind {
+    DIRECTORY,
+    IMAGE,
+    VIDEO,
+    AUDIO,
+    ARCHIVE,
+    APK,
+    TEXT,
+    OTHER
+}
+
 @Parcelize
 data class FileModel(
     val name: String,
@@ -29,50 +40,32 @@ data class FileModel(
         GRID_SMALL, GRID_MEDIUM, GRID_LARGE
     }
 
-    val isImage: Boolean
-        get() = !isDirectory && mimeType?.startsWith("image/") == true
-
-    val isVideo: Boolean
+    /** 文件类型同时用于图标、点击路由和列表过滤，避免多处判断规则不一致。 */
+    val kind: FileKind
         get() {
-            if (isDirectory) return false
-            if (mimeType?.startsWith("video/") == true) return true
-            val extension = name.substringAfterLast('.', "").lowercase()
-            return extension in VIDEO_EXTENSIONS
-        }
+            if (isDirectory) return FileKind.DIRECTORY
 
-    val isText: Boolean
-        get() {
-            if (isDirectory) return false
-            if (mimeType?.startsWith("text/") == true) return true
-            if (mimeType != null && mimeType in TEXT_MIME_WHITELIST) return true
+            val normalizedMimeType = mimeType?.lowercase().orEmpty()
             val extension = name.substringAfterLast('.', "").lowercase()
-            if (extension.isEmpty()) {
-                val lowerName = name.lowercase()
-                return lowerName in NO_EXT_TEXT_FILES
+            return when {
+                normalizedMimeType.startsWith("image/") -> FileKind.IMAGE
+                normalizedMimeType.startsWith("video/") ||
+                    extension in VIDEO_EXTENSIONS -> FileKind.VIDEO
+                normalizedMimeType.startsWith("audio/") ||
+                    extension in AUDIO_EXTENSIONS -> FileKind.AUDIO
+                extension in ARCHIVE_EXTENSIONS -> FileKind.ARCHIVE
+                normalizedMimeType == APK_MIME_TYPE || extension == "apk" -> FileKind.APK
+                isTextFile(normalizedMimeType, extension) -> FileKind.TEXT
+                else -> FileKind.OTHER
             }
-            return extension in TEXT_EXTENSIONS
         }
 
-    val isAudio: Boolean
-        get() {
-            if (isDirectory) return false
-            if (mimeType?.startsWith("audio/") == true) return true
-            val extension = name.substringAfterLast('.', "").lowercase()
-            return extension in AUDIO_EXTENSIONS
-        }
-
-    val isArchive: Boolean
-        get() {
-            if (isDirectory) return false
-            return name.substringAfterLast('.', "").lowercase() in ARCHIVE_EXTENSIONS
-        }
-
-    val isApk: Boolean
-        get() {
-            if (isDirectory) return false
-            if (mimeType == "application/vnd.android.package-archive") return true
-            return name.substringAfterLast('.', "").lowercase() == "apk"
-        }
+    private fun isTextFile(normalizedMimeType: String, extension: String): Boolean {
+        if (normalizedMimeType.startsWith("text/")) return true
+        if (normalizedMimeType in TEXT_MIME_WHITELIST) return true
+        if (extension.isEmpty()) return name.lowercase() in NO_EXT_TEXT_FILES
+        return extension in TEXT_EXTENSIONS
+    }
 
     companion object {
         fun filterAndSort(files: List<FileModel>, query: String, sortMode: SortMode): List<FileModel> {
@@ -119,5 +112,6 @@ data class FileModel(
         private val ARCHIVE_EXTENSIONS = setOf(
             "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz"
         )
+        private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
     }
 }
