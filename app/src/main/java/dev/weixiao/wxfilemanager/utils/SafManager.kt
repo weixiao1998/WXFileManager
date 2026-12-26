@@ -126,7 +126,17 @@ object SafManager {
         return currentDoc
     }
 
-    fun searchRecursive(context: Context, path: String, query: String): List<FileModel> {
+    /**
+     * SAF 文档树递归搜索。达到 [limit] 后停止，并通过 [isActive] 响应调用方协程取消。
+     */
+    fun searchRecursive(
+        context: Context,
+        path: String,
+        query: String,
+        limit: Int = SearchLimits.MAX_RESULTS,
+        isActive: () -> Boolean = { true }
+    ): List<FileModel> {
+        if (limit <= 0) return emptyList()
         val uriString = getSavedUriString(context, path) ?: return emptyList()
 
         val rootUri = Uri.parse(uriString)
@@ -134,8 +144,10 @@ object SafManager {
         
         val results = mutableListOf<FileModel>()
         
-        fun doSearch(currentDoc: DocumentFile, currentPath: String) {
+        fun doSearch(currentDoc: DocumentFile, currentPath: String): Boolean {
+            if (!isActive()) return false
             for (doc in currentDoc.listFiles()) {
+                if (!isActive()) return false
                 val docName = doc.name ?: continue
                 val isDirectory = doc.isDirectory
                 val fullPath = if (currentPath.endsWith("/")) "$currentPath$docName" else "$currentPath/$docName"
@@ -153,12 +165,14 @@ object SafManager {
                         mimeType = mimeType,
                         isSmb = false
                     ))
+                    if (results.size >= limit) return false
                 }
                 
                 if (isDirectory) {
-                    doSearch(doc, fullPath)
+                    if (!doSearch(doc, fullPath)) return false
                 }
             }
+            return true
         }
         
         doSearch(startDoc, path)

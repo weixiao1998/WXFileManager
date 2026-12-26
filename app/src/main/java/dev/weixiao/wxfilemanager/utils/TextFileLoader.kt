@@ -2,17 +2,22 @@ package dev.weixiao.wxfilemanager.utils
 
 import android.content.Context
 import dev.weixiao.wxfilemanager.model.FileModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.mozilla.universalchardet.UniversalDetector
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.Charset
+import kotlin.coroutines.coroutineContext
 
 object TextFileLoader {
 
+    /** 文本会在内存中完整解码、加高亮 span 并参与搜索，因此按内存上限而非磁盘大小控制。 */
     const val MEMORY_LIMIT_BYTES: Long = 10L * 1024 * 1024
-    const val CACHE_LIMIT_BYTES: Long = 100L * 1024 * 1024
 
     sealed class LoadResult {
         data class Success(
@@ -25,27 +30,32 @@ object TextFileLoader {
         data class Error(val throwable: Throwable) : LoadResult()
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun load(
         context: Context,
         file: FileModel,
         charsetOverride: Charset? = null
     ): LoadResult = withContext(Dispatchers.IO) {
         try {
-            if (file.size > CACHE_LIMIT_BYTES) {
+            if (file.size > MEMORY_LIMIT_BYTES) {
                 return@withContext LoadResult.TooLarge(file.size)
             }
 
             val bytes: ByteArray = if (file.isSmb) {
-                loadFromSmb(context, file)
+                loadFromSmb(file)
             } else {
-                java.io.File(file.path).readBytes()
+                loadFromLocal(file)
             }
 
             val charset = charsetOverride ?: detectCharset(bytes)
             val content = String(bytes, charset)
             LoadResult.Success(content, charset, autoDetected = charsetOverride == null)
-        } catch (t: Throwable) {
-            LoadResult.Error(t)
+        } catch (e: TooLargeTextException) {
+            LoadResult.TooLarge(e.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoadResult.Error(e)
         }
     }
 
@@ -77,26 +87,39 @@ object TextFileLoader {
         }
     }
 
-    private suspend fun loadFromSmb(context: Context, file: FileModel): ByteArray {
+    private suspend fun loadFromLocal(file: FileModel): ByteArray {
+        val localFile = File(file.path)
+        val length = localFile.length()
+        if (length > MEMORY_LIMIT_BYTES) throw TooLargeTextException(length)
+        return localFile.inputStream().use { it.readAtMost(MEMORY_LIMIT_BYTES) }
+    }
+
+    private suspend fun loadFromSmb(file: FileModel): ByteArray {
         val input: InputStream = SmbManager.getInputStream(file.path)
             ?: throw IOException("Failed to open SMB stream: ${file.path}")
-        return if (file.size <= MEMORY_LIMIT_BYTES) {
-            input.use { it.readBytes() }
-        } else {
-            val cacheFile = java.io.File(
-                context.cacheDir,
-                "$CACHE_PREFIX${file.name.hashCode()}_${System.currentTimeMillis()}$CACHE_SUFFIX"
-            )
-            try {
-                input.use { ins ->
-                    cacheFile.outputStream().use { out -> ins.copyTo(out) }
-                }
-                cacheFile.readBytes()
-            } finally {
-                cacheFile.delete()
-            }
-        }
+        return input.use { it.readAtMost(MEMORY_LIMIT_BYTES) }
     }
+
+    /**
+     * 最多读取 [limit] 字节。即使文件大小信息缺失或过期，也不会把超大文件整个读入堆。
+     * 每读取一块检查一次协程取消，切换编码或离开页面时可以尽早停止。
+     */
+    private suspend fun InputStream.readAtMost(limit: Long): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0L
+        while (true) {
+            coroutineContext.ensureActive()
+            val read = read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > limit) throw TooLargeTextException(total)
+            output.write(buffer, 0, read)
+        }
+        return output.toByteArray()
+    }
+
+    private class TooLargeTextException(val size: Long) : Exception()
 
     private const val CACHE_PREFIX = "text_viewer_"
     private const val CACHE_SUFFIX = ".tmp"

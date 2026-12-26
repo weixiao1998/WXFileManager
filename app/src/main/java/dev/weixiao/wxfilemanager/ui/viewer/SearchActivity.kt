@@ -22,11 +22,13 @@ import dev.weixiao.wxfilemanager.adapter.FileAdapter
 import dev.weixiao.wxfilemanager.databinding.ActivitySearchBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.SafManager
+import dev.weixiao.wxfilemanager.utils.SearchLimits
 import dev.weixiao.wxfilemanager.utils.SmbManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -148,24 +151,21 @@ class SearchActivity : AppCompatActivity() {
         } else {
             binding.emptyState.visibility = View.GONE
             binding.tvSummary.visibility = View.VISIBLE
-            binding.tvSummary.text = if (isSmb &&
-                snapshot.results.size >= SmbManager.SEARCH_MAX_RESULTS
-            ) {
+            val reachedLimit = snapshot.results.size >= SearchLimits.MAX_RESULTS
+            binding.tvSummary.text = if (reachedLimit) {
                 getString(R.string.search_result_limit, snapshot.results.size)
             } else {
                 getString(R.string.search_result_count, snapshot.results.size)
             }
-        }
-        // 命中数达到上限时提示一次（同一次搜索内只提示一次）
-        if (isSmb && !limitToastShown &&
-            snapshot.results.size >= SmbManager.SEARCH_MAX_RESULTS
-        ) {
-            limitToastShown = true
-            android.widget.Toast.makeText(
-                this@SearchActivity,
-                "结果超过 ${SmbManager.SEARCH_MAX_RESULTS} 条，已停止搜索，请细化关键字",
-                android.widget.Toast.LENGTH_LONG
-            ).show()
+            // 命中数达到上限时提示一次（同一次搜索内只提示一次）
+            if (!limitToastShown && reachedLimit) {
+                limitToastShown = true
+                android.widget.Toast.makeText(
+                    this@SearchActivity,
+                    "已达到 ${SearchLimits.MAX_RESULTS} 条搜索上限，请细化关键词",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -244,14 +244,20 @@ class SearchActivity : AppCompatActivity() {
     /**
      * 把搜索调用包装成 Flow，便于配合 flatMapLatest 实现自动取消。
      * SMB 分支使用 [SmbManager.searchRecursiveFlow] 的增量结果，边搜边刷新。
-     * 本地/SAF 分支保持一次性 emit（本地遍历本身很快）。
+     * 本地/SAF 分支共享结果上限，并通过 isActive 回调响应协程取消。
      */
     private fun searchAsFlow(path: String, query: String, isSmb: Boolean) = flow {
         if (isSmb) {
             SmbManager.searchRecursiveFlow(path, query).collect { emit(it) }
         } else {
+            val searchContext = currentCoroutineContext()
             val results = if (SafManager.isRestrictedPath(path)) {
-                SafManager.searchRecursive(this@SearchActivity, path, query)
+                SafManager.searchRecursive(
+                    this@SearchActivity,
+                    path,
+                    query,
+                    isActive = { searchContext.isActive }
+                )
             } else {
                 searchLocalRecursive(File(path), query)
             }
@@ -267,6 +273,7 @@ class SearchActivity : AppCompatActivity() {
         val results = mutableListOf<FileModel>()
         for (file in dir.walkTopDown()) {
             ensureActive()
+            if (results.size >= SearchLimits.MAX_RESULTS) break
             if (file.name.contains(query, ignoreCase = true) && file.absolutePath != dir.absolutePath) {
                 val isDirectory = file.isDirectory
                 val extension = file.extension.lowercase()
@@ -284,6 +291,7 @@ class SearchActivity : AppCompatActivity() {
                         isSmb = false
                     )
                 )
+                if (results.size >= SearchLimits.MAX_RESULTS) break
             }
         }
         results

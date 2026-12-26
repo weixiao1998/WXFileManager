@@ -24,7 +24,10 @@ import dev.weixiao.wxfilemanager.databinding.ActivityTextViewerBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.SyntaxHighlighter
 import dev.weixiao.wxfilemanager.utils.TextFileLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.nio.charset.Charset
 import java.util.Locale
 
@@ -45,6 +48,7 @@ class TextViewerActivity : AppCompatActivity() {
     private val matchRanges = mutableListOf<IntRange>()
     private var currentMatchIndex = -1
     private var currentKeyword: String = ""
+    private var loadJob: Job? = null
 
     private companion object {
         const val HIGHLIGHT_NORMAL = 0x80FFEB3B.toInt()
@@ -52,6 +56,7 @@ class TextViewerActivity : AppCompatActivity() {
         const val FONT_MIN = 9f
         const val FONT_MAX = 28f
         const val FONT_STEP = 1f
+        const val MAX_HIGHLIGHT_CHARS = 200_000
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +118,7 @@ class TextViewerActivity : AppCompatActivity() {
     }
 
     private fun loadFile() {
+        loadJob?.cancel()
         binding.progress.visibility = View.VISIBLE
         binding.tvContent.text = ""
         val fileModel = FileModel(
@@ -123,25 +129,38 @@ class TextViewerActivity : AppCompatActivity() {
             lastModified = 0L,
             isSmb = isSmb
         )
-        lifecycleScope.launch {
+        loadJob = lifecycleScope.launch {
             val result = TextFileLoader.load(this@TextViewerActivity, fileModel, currentCharsetOverride)
-            binding.progress.visibility = View.GONE
             when (result) {
                 is TextFileLoader.LoadResult.Success -> {
-                    rawContent = result.content
                     val lang = SyntaxHighlighter.languageOf(fileName)
-                    highlighted = SyntaxHighlighter.highlight(rawContent, lang)
+                    val highlightedText = if (lang != null &&
+                        result.content.length <= MAX_HIGHLIGHT_CHARS
+                    ) {
+                        // Prism 分词是 CPU 密集型操作，放到后台线程，避免大文件阻塞主线程。
+                        withContext(Dispatchers.Default) {
+                            SyntaxHighlighter.highlight(result.content, lang)
+                        }
+                    } else {
+                        // 超长文本或未知语言直接显示原文，避免生成过量 span。
+                        result.content
+                    }
+                    rawContent = result.content
+                    highlighted = highlightedText
                     binding.tvContent.text = highlighted
+                    binding.progress.visibility = View.GONE
                     val label = getString(R.string.text_viewer_charset_label, result.charset.name())
                     supportActionBar?.subtitle = label
                     if (currentKeyword.isNotEmpty()) performSearch(currentKeyword)
                 }
                 is TextFileLoader.LoadResult.TooLarge -> {
+                    binding.progress.visibility = View.GONE
                     val sizeText = formatSize(result.size)
                     Toast.makeText(this@TextViewerActivity, getString(R.string.text_viewer_too_large, sizeText), Toast.LENGTH_LONG).show()
                     finish()
                 }
                 is TextFileLoader.LoadResult.Error -> {
+                    binding.progress.visibility = View.GONE
                     val msg = result.throwable.localizedMessage ?: result.throwable.javaClass.simpleName
                     Toast.makeText(this@TextViewerActivity, getString(R.string.text_viewer_load_failed, msg), Toast.LENGTH_LONG).show()
                     finish()
