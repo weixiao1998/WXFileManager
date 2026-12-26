@@ -2,6 +2,7 @@ package dev.weixiao.wxfilemanager.adapter
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.util.LruCache
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -13,8 +14,6 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.bumptech.glide.request.target.CustomTarget
-import com.bumptech.glide.request.transition.Transition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,7 +28,6 @@ import dev.weixiao.wxfilemanager.model.FileModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 class VideoEpisodeAdapter(
     private val onItemClick: (FileModel, Int) -> Unit
@@ -86,31 +84,15 @@ class VideoEpisodeAdapter(
     }
     
     private fun loadThumbnailWithGlide(holder: ViewHolder, item: FileModel) {
-        holder.ivThumbnail.setImageResource(R.drawable.ic_video)
-        
-        Glide.with(holder.itemView.context)
+        // SmbModelLoader 只处理 isSmb 的 FileModel；本地文件必须改用路径，才能命中 Glide 的内置加载器。
+        val loadModel: Any = if (item.isSmb) item else item.path
+        Glide.with(holder.ivThumbnail)
             .`as`(Bitmap::class.java)
-            .load(item)
+            .load(loadModel)
             .diskCacheStrategy(DiskCacheStrategy.ALL)
-            .override(holder.ivThumbnail.width, holder.ivThumbnail.height)
-            .into(object : CustomTarget<Bitmap>() {
-                override fun onResourceReady(
-                    resource: Bitmap,
-                    transition: Transition<in Bitmap>?
-                ) {
-                    if (holder.bindingAdapterPosition != RecyclerView.NO_POSITION) {
-                        holder.ivThumbnail.setImageBitmap(resource)
-                    }
-                }
-                
-                override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
-                    holder.ivThumbnail.setImageResource(R.drawable.ic_video)
-                }
-                
-                override fun onLoadFailed(errorDrawable: android.graphics.drawable.Drawable?) {
-                    holder.ivThumbnail.setImageResource(R.drawable.ic_video)
-                }
-            })
+            .placeholder(R.drawable.ic_video)
+            .error(R.drawable.ic_video)
+            .into(holder.ivThumbnail)
     }
     
     private fun loadDuration(holder: ViewHolder, item: FileModel) {
@@ -123,7 +105,7 @@ class VideoEpisodeAdapter(
 
         // Cache hit: render synchronously, no coroutine needed
         val cacheKey = cacheKeyOf(item)
-        durationCache[cacheKey]?.let { cached ->
+        durationCache.get(cacheKey)?.let { cached ->
             applyDuration(holder, cached)
             return
         }
@@ -134,8 +116,8 @@ class VideoEpisodeAdapter(
                     extractionSemaphore.withPermit {
                         // Re-check the cache after acquiring permit, in case another
                         // ViewHolder for the same item finished while we were queued.
-                        durationCache[cacheKey] ?: getVideoDuration(item)?.also {
-                            durationCache[cacheKey] = it
+                        durationCache.get(cacheKey) ?: getVideoDuration(item)?.also {
+                            durationCache.put(cacheKey, it)
                         }
                     }
                 }
@@ -220,10 +202,11 @@ class VideoEpisodeAdapter(
     companion object {
         private const val TAG = "VideoEpisodeAdapter"
         private const val MAX_CONCURRENT_EXTRACTIONS = 3
+        private const val MAX_DURATION_CACHE_ENTRIES = 256
 
-        // Shared across all adapter instances so the cache survives navigation
-        // and concurrent extractions are bounded process-wide.
+        // Shared across all adapter instances so the cache survives navigation.
+        // Both the cache and concurrent extractions are bounded process-wide.
         private val extractionSemaphore = Semaphore(MAX_CONCURRENT_EXTRACTIONS)
-        private val durationCache = ConcurrentHashMap<String, Long>()
+        private val durationCache = LruCache<String, Long>(MAX_DURATION_CACHE_ENTRIES)
     }
 }
