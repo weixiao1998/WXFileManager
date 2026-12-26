@@ -129,6 +129,10 @@ class FileAdapter(
 
         private val PAYLOAD_VIEW_MODE = Any()
         private val PAYLOAD_ICON_SIZE = Any()
+        private val DATE_FORMATTER = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat =
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+        }
 
         private val FileModel.ViewMode.isGrid: Boolean
             get() = this == FileModel.ViewMode.GRID_SMALL ||
@@ -201,8 +205,7 @@ class FileAdapter(
         private fun bindListInfo(binding: ItemFileListBinding, file: FileModel) {
             when (file.itemType) {
                 FileModel.ItemType.FILE -> {
-                    val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-                        .format(Date(file.lastModified))
+                    val date = DATE_FORMATTER.get()!!.format(Date(file.lastModified))
                     val sizeStr = if (file.isDirectory) "文件夹"
                     else Formatter.formatShortFileSize(binding.root.context, file.size)
                     binding.fileInfo.text = "$date · $sizeStr"
