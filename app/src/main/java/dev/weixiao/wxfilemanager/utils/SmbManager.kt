@@ -14,7 +14,6 @@ import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
 import com.rapid7.client.dcerpc.mssrvs.ServerService
-import com.rapid7.client.dcerpc.mssrvs.dto.NetShareInfo0
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import dev.weixiao.wxfilemanager.model.FileModel
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +23,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -38,6 +36,8 @@ import kotlin.coroutines.coroutineContext
 
 object SmbManager {
     private const val TAG = "SmbManager"
+    private const val SHARE_TYPE_MASK = 0xFF
+    private const val STYPE_DISKTREE = 0
 
     /** 目录缓存最大条目数，防止长时间浏览造成内存膨胀 */
     private const val DIRECTORY_CACHE_MAX_ENTRIES = 64
@@ -53,6 +53,8 @@ object SmbManager {
     @Volatile private var lastShare: String? = null
 
     @Volatile private var lastConnectionTime: Long = 0
+    /** 每次通过公共 connect() 发起连接时递增，用于让旧的异步断开请求失效。 */
+    @Volatile private var connectionGeneration: Long = 0
     private val connectionTimeout: Long = 60_000L
 
     /**
@@ -88,6 +90,22 @@ object SmbManager {
             directoryCache.remove(getCacheKey(path))
         }
     }
+
+    /**
+     * 只失效 path 本身及其子目录缓存，用于重命名/删除目录。
+     * 其余目录缓存不受影响。
+     */
+    private fun clearCacheForPathTree(path: String) {
+        synchronized(cacheLock) {
+            val prefix = getCacheKey(path) + "\\"
+            directoryCache.snapshot().keys
+                .filter { it.startsWith(prefix) }
+                .forEach { directoryCache.remove(it) }
+            directoryCache.remove(getCacheKey(path))
+        }
+    }
+
+    private fun parentSmbPath(path: String): String = path.substringBeforeLast('\\', "")
 
     /**
      * 轻量状态检查（无 IO 探测）。原先会在超时后用 list("") 主动探测，
@@ -202,6 +220,7 @@ object SmbManager {
 
     suspend fun connect(host: String, user: String, pass: String, share: String? = null): Boolean = withContext(Dispatchers.IO) {
         connectionMutex.withLock {
+            connectionGeneration++
             connectLocked(host, user, pass, share)
         }
     }
@@ -268,30 +287,18 @@ object SmbManager {
         return try {
             val transport = SMBTransportFactories.SRVSVC.getTransport(currentSession)
             val serverService = ServerService(transport)
-            val shares: List<NetShareInfo0> = serverService.shares0
 
-            // Filter out administrative shares and test access
-            shares.map { it.netName }
-                .filter { !it.endsWith("$") }
-                .filter { shareName ->
-                    // Proactively check if the share is accessible by trying to list its root
-                    try {
-                        val testShare = currentSession.connectShare(shareName) as? DiskShare
-                        if (testShare == null) return@filter false
-
-                        // Try to list the root directory to verify read access
-                        try {
-                            testShare.list("")
-                            testShare.close()
-                            true
-                        } catch (e: Exception) {
-                            testShare.close()
-                            false
-                        }
-                    } catch (e: Exception) {
-                        false
-                    }
-                }
+            // SHARE_INFO_1 自带共享类型，可以直接过滤掉打印队列、设备、IPC$ 等非磁盘共享，
+            // 不再逐个 connectShare/close。访问权限等用户选中共享时再验证。
+            val names = try {
+                serverService.shares1
+                    .filter { it.type and SHARE_TYPE_MASK == STYPE_DISKTREE }
+                    .map { it.netName }
+            } catch (e: Exception) {
+                Log.w(TAG, "listShares level 1 failed, falling back to level 0", e)
+                serverService.shares0.map { it.netName }
+            }
+            names.filterNot { it.endsWith("$") }.distinct()
         } catch (e: Exception) {
             Log.w(TAG, "listShares failed", e)
             emptyList()
@@ -307,25 +314,33 @@ object SmbManager {
         // 已连接到同一共享时直接返回，避免 close 重建导致并发操作失败
         if (diskShare != null && lastShare == share) return true
         val currentSession = session ?: return false
+        val oldShare = diskShare
+        diskShare = null
+        try {
+            oldShare?.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "close previous share failed", e)
+        }
+
         return try {
-            val oldShare = diskShare
-            diskShare = null
+            val newShare = currentSession.connectShare(share) as? DiskShare ?: return false
             try {
-                oldShare?.close()
+                // 只在用户真正选中共享时验证根目录可读，避免列共享阶段对每个共享都发一轮请求。
+                newShare.list("")
             } catch (e: Exception) {
-                Log.w(TAG, "close previous share failed", e)
+                Log.w(TAG, "share is not readable: $share", e)
+                try {
+                    newShare.close()
+                } catch (closeError: Exception) {
+                    Log.w(TAG, "close unreadable share failed", closeError)
+                }
+                return false
             }
-            diskShare = currentSession.connectShare(share) as? DiskShare
+            diskShare = newShare
             lastShare = share
-
             clearCache()
-
-            if (diskShare != null) {
-                lastConnectionTime = System.currentTimeMillis()
-                true
-            } else {
-                false
-            }
+            lastConnectionTime = System.currentTimeMillis()
+            true
         } catch (e: Exception) {
             Log.w(TAG, "connectShare failed", e)
             false
@@ -421,7 +436,7 @@ object SmbManager {
     }
 
     /** 搜索结果上限，达到后停止遍历 */
-    const val SEARCH_MAX_RESULTS = 500
+    const val SEARCH_MAX_RESULTS = SearchLimits.MAX_RESULTS
 
     /** 目录并发遍历度 */
     private const val SEARCH_CONCURRENCY = 6
@@ -761,7 +776,7 @@ object SmbManager {
             try {
                 if (share.fileExists(path) || share.folderExists(path)) return@withLock false
                 share.mkdir(path)
-                clearCache()
+                clearCacheForPath(parentSmbPath(path))
                 true
             } catch (e: Exception) {
                 Log.w(TAG, "createDirectory failed for $path", e)
@@ -795,7 +810,12 @@ object SmbManager {
                 )
                 try {
                     entry.rename(newPath, false)
-                    clearCache()
+                    clearCacheForPath(parentSmbPath(path))
+                    clearCacheForPath(parentSmbPath(newPath))
+                    if (isDirectory) {
+                        clearCacheForPathTree(path)
+                        clearCacheForPathTree(newPath)
+                    }
                     true
                 } finally {
                     try {
@@ -821,7 +841,10 @@ object SmbManager {
                 } else {
                     share.rm(path)
                 }
-                clearCache()
+                clearCacheForPath(parentSmbPath(path))
+                if (isDirectory) {
+                    clearCacheForPathTree(path)
+                }
                 true
             } catch (e: Exception) {
                 Log.w(TAG, "delete failed for $path", e)
@@ -830,11 +853,19 @@ object SmbManager {
         }
     }
 
-    fun disconnect() {
-        runBlocking {
-            withContext(Dispatchers.IO) {
-                connectionMutex.withLock { disconnectInternal() }
-            }
+    fun connectionEpoch(): Long = connectionGeneration
+
+    suspend fun disconnect() = withContext(Dispatchers.IO) {
+        connectionMutex.withLock { disconnectInternal() }
+    }
+
+    /**
+     * 异步断开用：只断开调用时还属于同一连接代次的连接。
+     * 如果期间已有新的 connect() 发起，延迟执行的旧断开请求不会误杀新连接。
+     */
+    suspend fun disconnectIfUnchanged(epoch: Long) = withContext(Dispatchers.IO) {
+        connectionMutex.withLock {
+            if (epoch == connectionGeneration) disconnectInternal()
         }
     }
 

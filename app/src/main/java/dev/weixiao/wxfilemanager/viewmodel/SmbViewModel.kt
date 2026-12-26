@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.model.SmbServer
 import dev.weixiao.wxfilemanager.R
+import dev.weixiao.wxfilemanager.WXApplication
 import dev.weixiao.wxfilemanager.utils.SecurePrefs
 import dev.weixiao.wxfilemanager.utils.SmbManager
 
@@ -105,7 +106,20 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     private var currentSearchQuery = ""
     private var currentSortMode = FileModel.SortMode.NAME_ASC
     private var loadJob: Job? = null
+    private var connectJob: Job? = null
     private var loadGeneration = 0
+
+    /**
+     * 开始新的导航操作时取消旧的加载/连接任务并递增代次。
+     * 即使阻塞中的网络调用无法立刻取消，旧结果也会因代次不匹配而丢弃。
+     */
+    private fun beginNavigation(): Int {
+        loadJob?.cancel()
+        loadJob = null
+        connectJob?.cancel()
+        connectJob = null
+        return ++loadGeneration
+    }
 
     private val _viewMode = MutableLiveData(FileModel.ViewMode.LIST_MEDIUM)
     override val viewMode: LiveData<FileModel.ViewMode> = _viewMode
@@ -175,11 +189,14 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     }
 
     fun connect(host: String, user: String, pass: String, share: String? = null) {
+        val generation = beginNavigation()
         _loading.value = true
         _errorMessage.value = null
-        viewModelScope.launch {
+        _connectSuccess.value = false
+        connectJob = viewModelScope.launch {
             try {
                 val result = SmbManager.connect(host, user, pass, share)
+                if (generation != loadGeneration) return@launch
                 _connected.value = result
                 if (result) {
                     val server = SmbServer(host, user, pass)
@@ -194,28 +211,30 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
                         if (persistPasswords) putString("last_pass", pass) else remove("last_pass")
                     }.apply()
 
+                    _connectSuccess.value = true
                     if (share != null) {
                         _currentShare.value = share
                         _viewState.value = ViewState.FILES
-                        val lastPath = prefs.getString("last_path", "")
-                        loadFiles(lastPath ?: "")
+                        loadFilesForGeneration(prefs.getString("last_path", "").orEmpty())
                     } else {
                         _currentShare.value = null
                         _viewState.value = ViewState.SHARES
                         loadShares()
                     }
-                    _connectSuccess.value = true
                 } else {
                     _errorMessage.value = "无法连接到服务器或共享目录"
                     _loading.value = false
-                    _connectSuccess.value = false
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "connect failed", e)
-                _errorMessage.value = "连接失败: ${e.localizedMessage ?: e.message}"
-                _loading.value = false
-                _connected.value = false
-                _connectSuccess.value = false
+                if (generation == loadGeneration) {
+                    _errorMessage.value = "连接失败: ${e.localizedMessage ?: e.message}"
+                    _loading.value = false
+                    _connected.value = false
+                    _connectSuccess.value = false
+                }
             }
         }
     }
@@ -255,18 +274,29 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     }
 
     fun selectShare(shareName: String) {
+        val generation = beginNavigation()
         _loading.value = true
-        viewModelScope.launch {
-            if (SmbManager.connectShare(shareName)) {
-                _currentShare.value = shareName
-                _viewState.value = ViewState.FILES
-                
-                // Update last share
-                prefs.edit().putString("last_share", shareName).apply()
-                
-                loadFiles("")
-            } else {
-                _loading.value = false
+        _errorMessage.value = null
+        connectJob = viewModelScope.launch {
+            try {
+                if (SmbManager.connectShare(shareName)) {
+                    if (generation != loadGeneration) return@launch
+                    _currentShare.value = shareName
+                    _viewState.value = ViewState.FILES
+                    prefs.edit().putString("last_share", shareName).apply()
+                    loadFilesForGeneration("")
+                } else if (generation == loadGeneration) {
+                    _errorMessage.value = "无法打开SMB共享目录"
+                    _loading.value = false
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "selectShare failed for $shareName", e)
+                if (generation == loadGeneration) {
+                    _errorMessage.value = "无法打开SMB共享目录"
+                    _loading.value = false
+                }
             }
         }
     }
@@ -281,11 +311,10 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
             return
         }
 
-        val generation = ++loadGeneration
-        loadJob?.cancel()
+        val generation = beginNavigation()
         _loading.value = true
         _errorMessage.value = null
-        viewModelScope.launch {
+        connectJob = viewModelScope.launch {
             try {
                 if (SmbManager.connectShare(targetShare)) {
                     if (generation != loadGeneration) return@launch
@@ -296,7 +325,7 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
                         _currentServer.value = SmbServer(info.host, info.user, info.pass)
                     }
                     prefs.edit().putString("last_share", targetShare).apply()
-                    loadFiles(path)
+                    loadFilesForGeneration(path)
                 } else if (generation == loadGeneration) {
                     _errorMessage.value = "无法打开SMB共享目录"
                     _loading.value = false
@@ -314,6 +343,15 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     }
 
     fun loadFiles(path: String, useCache: Boolean = true) {
+        connectJob?.cancel()
+        connectJob = null
+        loadFilesForGeneration(path, useCache)
+    }
+
+    /**
+     * 不取消当前 connectJob 的加载入口，供连接/共享选择成功后在同一个任务里继续加载。
+     */
+    private fun loadFilesForGeneration(path: String, useCache: Boolean = true) {
         val generation = ++loadGeneration
         loadJob?.cancel()
         _loading.value = true
@@ -412,6 +450,8 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
             ViewState.FILES -> {
                 val current = _currentPath.value ?: ""
                 if (current.isEmpty()) {
+                    connectJob?.cancel()
+                    connectJob = null
                     _viewState.value = ViewState.SHARES
                     _currentShare.value = null
                     loadShares()
@@ -427,8 +467,7 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     }
 
     fun navigateToServers() {
-        loadJob?.cancel()
-        loadGeneration++
+        beginNavigation()
         _loading.value = false
         _viewState.value = ViewState.SERVERS
         _connected.value = false
@@ -450,7 +489,15 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
 
     override fun onCleared() {
         super.onCleared()
-        SmbManager.disconnect()
+        val application = getApplication<Application>()
+        if (application is WXApplication) {
+            val epoch = SmbManager.connectionEpoch()
+            application.applicationScope.launch {
+                SmbManager.disconnectIfUnchanged(epoch)
+            }
+        } else {
+            Log.w(TAG, "Cannot disconnect SMB asynchronously with unexpected Application type")
+        }
     }
 
     companion object {

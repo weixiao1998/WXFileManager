@@ -6,8 +6,10 @@
 
 - **自动重连**: 断开时自动重连，最多 3 次；重连路径由 `Mutex` 串行化
 - **超时探测**: `checkAndReconnect()` 在距上次连接超过 60 秒时主动探测共享是否可读；`isConnected()` 只做轻量状态检查，不发起网络请求
-- **目录缓存**: LRU 最多缓存 64 个目录，30 秒内有效
+- **目录缓存**: LRU 最多缓存 64 个目录，30 秒内有效；文件增删改只失效受影响父目录及目录子树
 - **资源释放**: `getInputStream()` 返回的流在 `close()` 时会同时关闭 smbj `File`
+- **非阻塞断开**: `disconnect()` 是挂起函数；ViewModel 清理时在应用级 IO scope 调度，并通过连接代次避免误断新连接
+- **共享枚举**: 使用 SHARE_INFO_1 的类型字段直接过滤非磁盘共享，选中共享时才验证根目录可读
 
 ## 关键方法
 
@@ -19,7 +21,7 @@
 | `listFiles(path)` | 列出目录内容（带缓存） |
 | `openFile(path)` | 打开文件用于读取 |
 | `findSubtitles(videoPath)` | 查找同名字幕文件 |
-| `disconnect()` | 断开连接并清理资源 |
+| `disconnect()` | 挂起函数，断开连接并清理资源 |
 
 ## 后台恢复处理
 
@@ -34,6 +36,14 @@
 - `findSubtitles()`、`findAudioTracks()`、`getFileMetadata()`
 - `getInputStream()`、`openFile()` 中打开文件句柄的阶段
 - `createDirectory()`、`rename()`、`delete()` 等写操作（`delete` 对目录使用递归删除）
+
+`SmbViewModel` 的加载、连接、共享选择和跨页面打开目录共用同一个操作代次：
+新操作会取消旧 Job 并使旧代次的结果失效，避免晚到的连接结果覆盖新页面状态。
+目录缓存失效按操作范围处理：新建失效父目录，重命名失效新旧父目录（目录还会失效旧/新子树），
+删除失效父目录（目录还会失效自身子树）。
+
+共享列表不再逐个执行 `connectShare → list → close`；`connectShareLocked()` 在用户选中共享后
+才执行一次根目录 `list` 验证，失败会关闭新共享并返回失败。
 
 公共入口负责在 IO 线程上获取连接锁，内部 `*Locked` 方法在已持有锁的前提下完成同一件事，
 避免 `ensureConnected()` → `connect()` → `connectShare()` 这类嵌套调用重复加锁或与重连互相打断。
@@ -50,3 +60,6 @@
 
 边界：已经返回的输入流和文件句柄不会在重连时被等待；如果此时重连关闭了旧共享，正在进行的读取仍可能中断。
 这一点与旧实现一致，本次串行化的范围是连接状态与其他受锁的共享操作。
+
+ViewModel 清理时不阻塞主线程：记录当前连接代次后在 `WXApplication.applicationScope`
+上调用 `disconnectIfUnchanged(epoch)`。若之间已有新的 `connect()` 发起，旧断开请求会直接跳过。
