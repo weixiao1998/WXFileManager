@@ -1,7 +1,67 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.parcelize)
 }
+
+// version.txt is the single source of truth for the app version. release-please
+// updates it when a release PR is merged; see docs/RELEASING.md.
+val appVersionName = rootProject.file("version.txt").readText().trim()
+val stableVersionMatch = requireNotNull(
+    Regex("""^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$""").matchEntire(appVersionName)
+) {
+    "version.txt must contain a stable SemVer version (MAJOR.MINOR.PATCH), but was '$appVersionName'"
+}
+val (majorVersion, minorVersion, patchVersion) = stableVersionMatch.destructured
+require(
+    majorVersion.toInt() <= 2000 && minorVersion.toInt() <= 999 && patchVersion.toInt() <= 999
+) {
+    "version.txt version '$appVersionName' is outside the supported versionCode range " +
+        "(major <= 2000, minor <= 999, patch <= 999)"
+}
+// Android versionCode must increase for every release. Encoding the SemVer
+// components keeps it deterministic and monotonic (1.0.0 -> 1_000_000,
+// 1.0.1 -> 1_000_001, 1.1.0 -> 1_001_000). The previous hard-coded code was 1.
+val appVersionCode = majorVersion.toInt() * 1_000_000 +
+    minorVersion.toInt() * 1_000 + patchVersion.toInt()
+
+// Release signing is configured outside version control, either through
+// keystore.properties (local builds) or RELEASE_* environment variables (CI).
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+// Use exactly one signing source. When keystore.properties exists, never mix
+// in individual values from the environment.
+val useKeystoreProperties = keystorePropertiesFile.exists()
+fun releaseSigningValue(propertyKey: String, envKey: String): String? =
+    if (useKeystoreProperties) {
+        keystoreProperties.getProperty(propertyKey)?.takeIf { it.isNotBlank() }
+    } else {
+        System.getenv(envKey)?.takeIf { it.isNotBlank() }
+    }
+
+val releaseStoreFile = releaseSigningValue("storeFile", "RELEASE_KEYSTORE_FILE")
+val releaseStorePassword = releaseSigningValue("storePassword", "RELEASE_KEYSTORE_PASSWORD")
+val releaseKeyAlias = releaseSigningValue("keyAlias", "RELEASE_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningValue("keyPassword", "RELEASE_KEY_PASSWORD")
+val releaseSigningValues = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+)
+require(releaseSigningValues.all { it != null } || releaseSigningValues.all { it == null }) {
+    "Incomplete release signing configuration. " +
+        "When keystore.properties exists it is the only signing source and must define storeFile, " +
+        "storePassword, keyAlias and keyPassword; otherwise all of RELEASE_KEYSTORE_FILE, " +
+        "RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD must be set in the environment."
+}
+val releaseSigningConfigured = releaseSigningValues.all { it != null }
 
 android {
     namespace = "dev.weixiao.wxfilemanager"
@@ -11,8 +71,8 @@ android {
         applicationId = "dev.weixiao.wxfilemanager"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -25,10 +85,25 @@ android {
         viewBinding = true
     }
 
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = rootProject.file(requireNotNull(releaseStoreFile))
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Without signing configuration, assembleRelease still produces an
+            // unsigned APK for local inspection. CI refuses to publish unsigned
+            // builds.
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

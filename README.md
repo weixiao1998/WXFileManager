@@ -69,6 +69,15 @@ app/src/main/java/dev/weixiao/wxfilemanager/
 ```
 
 Debug APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。
+Release APK 输出到 `app/build/outputs/apk/release/`；本地未配置签名时只会生成未签名 APK，正式发布由 GitHub Actions 签名并上传。
+
+## 🏷️ 版本与发布
+
+- 应用版本统一由根目录的 [`version.txt`](version.txt) 管理（SemVer），`versionCode` 根据版本号自动计算，不再手动维护
+- 提交遵循 [Conventional Commits](https://www.conventionalcommits.org/)，由 [release-please](https://github.com/googleapis/release-please) 自动生成 Release PR、[CHANGELOG](CHANGELOG.md) 和 `vX.Y.Z` tag
+- 合并 Release PR 后，GitHub Actions 自动完成测试、Lint、Release 签名构建，并创建带签名 APK 与 SHA-256 校验文件的 [GitHub Release](https://github.com/weixiao1998/WXFileManager/releases)
+
+签名密钥配置、首次发布、日常发版与故障恢复详见 [docs/RELEASING.md](docs/RELEASING.md)。
 
 ## 📖 使用说明
 

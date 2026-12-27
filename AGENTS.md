@@ -65,6 +65,15 @@ app/src/main/java/dev/weixiao/wxfilemanager/
 - **设置与缓存**: `ui/settings/SettingsActivity.kt`、`utils/CacheManager.kt`、`utils/AppPreferences.kt`、`utils/StoragePermission.kt`
 - **文件查看器**: `ui/viewer/`（图片 `ImageViewerActivity`、视频 `VlcVideoPlayerActivity`、文本 `TextViewerActivity`）
 - **搜索**: `ui/viewer/SearchActivity.kt`
+- **版本与发布**: `version.txt`、`release-please-config.json`、`.github/workflows/release.yml`、`docs/RELEASING.md`
+
+## 版本与发布约束
+
+- 应用版本以 `version.txt` 为唯一来源（SemVer）；`versionCode` 在 `app/build.gradle.kts` 中自动推导，不要手动写版本号
+- `release-please` 根据 Conventional Commits 生成 Release PR、`CHANGELOG.md` 和 `vX.Y.Z` tag；提交信息必须使用英文 Conventional Commits（`feat` / `fix` / `perf` / `refactor` / `docs` / `build` / `ci` / `chore` 等），破坏性变更使用 `!` 或 `BREAKING CHANGE:` footer
+- 不要手动编辑 Release PR 中的 `version.txt`、`.release-please-manifest.json` 和 `CHANGELOG.md` 发布条目（首次引导配置除外）
+- 发布密钥只能通过 GitHub Secrets（`RELEASE_KEYSTORE_*` / `RELEASE_KEY_*`）提供；本地使用 `keystore.properties`（已忽略）。禁止提交密钥库、密码及 Base64 编码
+- 完整发布流程和故障恢复见 [docs/RELEASING.md](docs/RELEASING.md)
 
 ## 参考资源索引
 
@@ -72,6 +81,8 @@ app/src/main/java/dev/weixiao/wxfilemanager/
 
 - [README.md](README.md): 功能特性、构建与使用说明
 - [docs/SMB_CONNECTION.md](docs/SMB_CONNECTION.md): SMB 连接管理、重连、目录缓存与并发边界
+- [docs/RELEASING.md](docs/RELEASING.md): 版本规则、提交规范、Release 签名配置、发布与恢复
+- [CHANGELOG.md](CHANGELOG.md): 由 release-please 自动维护的版本变更记录
 
 ### 外部文档
 

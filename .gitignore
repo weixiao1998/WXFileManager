@@ -16,3 +16,7 @@ local.properties
 .idea/deploymentTargetSelector.xml
 .trae/
 .kotlin/
+# Release signing material must never be committed.
+keystore.properties
+*.jks
+*.keystore
