@@ -75,7 +75,8 @@ abstract class BaseFileListFragment : Fragment() {
 
         adapter = FileAdapter(
             onItemClick = { file -> onItemClicked(file) },
-            onItemLongClick = { file -> showFileActions(file) }
+            onItemLongClick = { file -> showFileActions(file) },
+            onItemActionClick = { file -> showFileActions(file) }
         )
         binding.recyclerView.layoutManager = LinearLayoutManager(context)
         binding.recyclerView.adapter = adapter
@@ -144,7 +145,7 @@ abstract class BaseFileListFragment : Fragment() {
             if (isNewFolderActionAvailable()) View.VISIBLE else View.GONE
     }
 
-    private fun showFileActions(file: FileModel) {
+    protected open fun showFileActions(file: FileModel) {
         if (file.itemType != FileModel.ItemType.FILE) return
         val actions = arrayOf(
             getString(R.string.action_rename),

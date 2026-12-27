@@ -3,17 +3,20 @@ package dev.weixiao.wxfilemanager.ui.smb
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.databinding.DialogSmbConnectBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.model.SmbServer
 import dev.weixiao.wxfilemanager.ui.BaseFileListFragment
 import dev.weixiao.wxfilemanager.utils.FileOpener
+import dev.weixiao.wxfilemanager.utils.SavedServers
 import dev.weixiao.wxfilemanager.utils.SmbManager
 import dev.weixiao.wxfilemanager.viewmodel.FileListViewModel
 import dev.weixiao.wxfilemanager.viewmodel.MainViewModel
@@ -28,6 +31,7 @@ class SmbFragment : BaseFileListFragment() {
     override val mainViewModel: MainViewModel by activityViewModels()
     override val fileListViewModel: FileListViewModel get() = viewModel
     private var connectDialog: AlertDialog? = null
+    private var isEditingServer = false
     private var unsupportedFileDialog: AlertDialog? = null
 
     override fun isSmb(): Boolean = true
@@ -48,7 +52,7 @@ class SmbFragment : BaseFileListFragment() {
                 if (file.itemType == FileModel.ItemType.ADD_BUTTON) {
                     showConnectDialog()
                 } else {
-                    val server = viewModel.servers.value?.find { "${it.user}@${it.host}" == file.name }
+                    val server = viewModel.servers.value?.find { serverLabel(it) == file.name }
                     if (server != null) {
                         if (viewModel.shouldPromptForPassword(server)) {
                             showConnectDialog(server)
@@ -144,7 +148,7 @@ class SmbFragment : BaseFileListFragment() {
         }
 
         viewModel.connectSuccess.observe(viewLifecycleOwner) { success ->
-            if (success) {
+            if (success && !isEditingServer) {
                 connectDialog?.dismiss()
                 connectDialog = null
             }
@@ -168,6 +172,17 @@ class SmbFragment : BaseFileListFragment() {
 
     override fun isNewFolderActionAvailable(): Boolean =
         viewModel.viewState.value == SmbViewModel.ViewState.FILES
+
+    override fun showFileActions(file: FileModel) {
+        if (file.itemType != FileModel.ItemType.SERVER) {
+            super.showFileActions(file)
+            return
+        }
+        val server = viewModel.servers.value
+            ?.firstOrNull { serverLabel(it) == file.name }
+            ?: return
+        showServerActions(server)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -235,7 +250,41 @@ class SmbFragment : BaseFileListFragment() {
         }
     }
 
-    private fun showConnectDialog(prefill: SmbServer? = null) {
+    private fun showServerActions(server: SmbServer) {
+        val actions = arrayOf(
+            getString(R.string.smb_server_edit),
+            getString(R.string.smb_server_delete)
+        )
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(serverLabel(server))
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> showConnectDialog(server, edit = true)
+                    1 -> confirmDeleteServer(server)
+                }
+            }
+            .show()
+    }
+
+    private fun confirmDeleteServer(server: SmbServer) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.smb_server_delete_title)
+            .setMessage(getString(R.string.smb_server_delete_confirm, serverLabel(server)))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.action_delete) { _, _ ->
+                val message = if (viewModel.deleteServer(server)) {
+                    R.string.smb_server_deleted
+                } else {
+                    R.string.smb_server_delete_failed
+                }
+                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
+    private fun serverLabel(server: SmbServer): String = "${server.user}@${server.host}"
+
+    private fun showConnectDialog(prefill: SmbServer? = null, edit: Boolean = false) {
         connectDialog?.dismiss()
         val dialogBinding = DialogSmbConnectBinding.inflate(layoutInflater)
         if (prefill != null) {
@@ -243,32 +292,78 @@ class SmbFragment : BaseFileListFragment() {
             dialogBinding.etUser.setText(prefill.user)
             dialogBinding.etPass.setText(prefill.pass)
         }
-        viewModel.resetConnectionEvent()
+        if (edit && !viewModel.isPasswordStorageAvailable()) {
+            dialogBinding.etPass.isEnabled = false
+            dialogBinding.tilPass.helperText = getString(R.string.smb_password_not_saved)
+        }
+        if (!edit) {
+            viewModel.resetConnectionEvent()
+        }
+        isEditingServer = edit
         val dialog = MaterialAlertDialogBuilder(requireContext())
-            .setTitle("连接 SMB 服务器")
+            .setTitle(if (edit) getString(R.string.smb_server_edit_title) else "连接 SMB 服务器")
             .setView(dialogBinding.root)
-            .setPositiveButton("连接", null)
+            .setPositiveButton(if (edit) getString(R.string.action_save) else "连接", null)
             .setNegativeButton("取消", null)
             .create()
 
         dialog.setOnShowListener {
+            dialogBinding.tilHost.error = null
+            dialogBinding.tilUser.error = null
+            dialogBinding.tilPass.error = null
+            dialogBinding.etHost.doAfterTextChanged { dialogBinding.tilHost.error = null }
+            dialogBinding.etUser.doAfterTextChanged { dialogBinding.tilUser.error = null }
+            dialogBinding.etPass.doAfterTextChanged { dialogBinding.tilPass.error = null }
             val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             button.setOnClickListener {
-                val host = dialogBinding.etHost.text.toString()
-                val user = dialogBinding.etUser.text.toString()
+                val host = dialogBinding.etHost.text.toString().trim()
+                val user = dialogBinding.etUser.text.toString().trim()
                 val pass = dialogBinding.etPass.text.toString()
 
                 if (host.isBlank()) {
-                    Toast.makeText(context, "请输入主机地址", Toast.LENGTH_SHORT).show()
+                    dialogBinding.tilHost.error = getString(R.string.smb_host_required)
                     return@setOnClickListener
                 }
 
-                viewModel.connect(host, user, pass, null)
+                if (!edit) {
+                    viewModel.connect(host, user, pass, null)
+                    return@setOnClickListener
+                }
+
+                val original = prefill ?: return@setOnClickListener
+                when (val result = viewModel.updateServer(original, host, user, pass)) {
+                    is SavedServers.UpdateResult.Updated -> {
+                        dialog.dismiss()
+                        Toast.makeText(
+                            requireContext(),
+                            R.string.smb_server_updated,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    SavedServers.UpdateResult.Duplicate -> {
+                        dialogBinding.tilUser.error =
+                            getString(R.string.smb_server_duplicate)
+                    }
+                    SavedServers.UpdateResult.InvalidHost -> {
+                        dialogBinding.tilHost.error = getString(R.string.smb_host_required)
+                    }
+                    SavedServers.UpdateResult.NotFound -> {
+                        dialog.dismiss()
+                        Toast.makeText(
+                            requireContext(),
+                            R.string.smb_server_missing,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
             }
         }
 
         dialog.setOnDismissListener {
-            if (connectDialog === dialog) connectDialog = null
+            if (connectDialog === dialog) {
+                connectDialog = null
+                isEditingServer = false
+            }
         }
         connectDialog = dialog
         dialog.show()
@@ -277,6 +372,7 @@ class SmbFragment : BaseFileListFragment() {
     override fun onDestroyView() {
         connectDialog?.dismiss()
         connectDialog = null
+        isEditingServer = false
         unsupportedFileDialog?.dismiss()
         unsupportedFileDialog = null
         super.onDestroyView()

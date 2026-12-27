@@ -149,6 +149,14 @@ object SmbManager {
     }
 
     /**
+     * 当前（或最近一次）连接是否属于指定服务器。
+     * 用于编辑/删除已保存服务器时判断是否需要断开并清理连接状态。
+     */
+    fun isConnectionFor(host: String, user: String): Boolean =
+        lastHost?.equals(host, ignoreCase = true) == true &&
+            lastUser?.equals(user, ignoreCase = true) == true
+
+    /**
      * 构造 VLC 使用的 smb:// URI。VLC 自带 SMB 模块，与 smbj 无关。
      * 传入的 [path] 应为共享内相对路径（可能使用反斜杠）。
      * 用户名、密码、共享名和路径都会分别进行 URL 编码；IPv6 主机地址会自动加方括号。

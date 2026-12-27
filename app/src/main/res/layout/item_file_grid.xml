@@ -48,6 +48,20 @@
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/file_action"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="end"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/smb_server_actions"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="8dp"
+            android:src="@drawable/ic_menu"
+            android:visibility="gone"
+            app:tint="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

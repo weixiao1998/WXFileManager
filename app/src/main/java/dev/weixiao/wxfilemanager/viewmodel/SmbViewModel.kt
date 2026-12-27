@@ -17,6 +17,7 @@ import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.model.SmbServer
 import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.WXApplication
+import dev.weixiao.wxfilemanager.utils.SavedServers
 import dev.weixiao.wxfilemanager.utils.SecurePrefs
 import dev.weixiao.wxfilemanager.utils.SmbManager
 
@@ -169,16 +170,66 @@ class SmbViewModel(application: Application) : AndroidViewModel(application), Fi
     }
 
     fun saveServer(server: SmbServer) {
-        val current = _servers.value?.toMutableList() ?: mutableListOf()
         val stored = if (persistPasswords) server else server.copy(pass = "")
-        val index = current.indexOfFirst { it.host == stored.host && it.user == stored.user }
-        if (index >= 0) {
-            current[index] = stored
-        } else {
-            current.add(stored)
-        }
+        val current = SavedServers.upsert(_servers.value.orEmpty(), stored)
         _servers.value = current
-        prefs.edit().putString("server_list", gson.toJson(current)).apply()
+        persistServerList(current)
+    }
+
+    /**
+     * 编辑已保存的服务器配置。若该服务器正是当前连接，会断开连接，
+     * 下次点击服务器时使用新配置重新连接。
+     */
+    fun updateServer(
+        original: SmbServer,
+        host: String,
+        user: String,
+        pass: String
+    ): SavedServers.UpdateResult {
+        val updated = SmbServer(
+            host = host.trim(),
+            user = user.trim(),
+            pass = if (persistPasswords) pass else ""
+        )
+        val result = SavedServers.replace(_servers.value.orEmpty(), original, updated)
+        if (result is SavedServers.UpdateResult.Updated) {
+            _servers.value = result.servers
+            persistServerList(result.servers)
+            afterServerChanged(original)
+        }
+        return result
+    }
+
+    /** 删除已保存的服务器；若正在使用则同时断开连接。返回是否找到并删除。 */
+    fun deleteServer(server: SmbServer): Boolean {
+        val current = _servers.value.orEmpty()
+        val remaining = SavedServers.remove(current, server)
+        if (remaining.size == current.size) return false
+        _servers.value = remaining
+        persistServerList(remaining)
+        afterServerChanged(server)
+        return true
+    }
+
+    fun isPasswordStorageAvailable(): Boolean = persistPasswords
+
+    private fun persistServerList(servers: List<SmbServer>) {
+        prefs.edit { putString("server_list", gson.toJson(servers)) }
+    }
+
+    /**
+     * 保存或删除配置后回到服务器列表，取消可能仍在进行的连接/加载。
+     * 若当前连接属于被修改的服务器，再安全断开；使用连接代次避免
+     * 延迟执行的断开误伤随后新建的连接。
+     */
+    private fun afterServerChanged(server: SmbServer) {
+        val wasActive = SmbManager.isConnectionFor(server.host, server.user)
+        navigateToServers()
+        if (!wasActive) return
+        val epoch = SmbManager.connectionEpoch()
+        viewModelScope.launch {
+            SmbManager.disconnectIfUnchanged(epoch)
+        }
     }
 
     fun shouldPromptForPassword(server: SmbServer): Boolean =

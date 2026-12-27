@@ -34,7 +34,7 @@
         android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
         android:textColor="?attr/colorOnSurface"
         app:layout_constraintBottom_toTopOf="@id/file_info"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/file_action"
         app:layout_constraintStart_toEndOf="@id/file_icon"
         app:layout_constraintTop_toTopOf="@id/file_icon"
         app:layout_constraintVertical_chainStyle="packed"
@@ -50,9 +50,22 @@
         android:textAppearance="@style/TextAppearance.Material3.BodySmall"
         android:textColor="?attr/colorOnSurfaceVariant"
         app:layout_constraintBottom_toBottomOf="@id/file_icon"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/file_action"
         app:layout_constraintStart_toStartOf="@id/file_name"
         app:layout_constraintTop_toBottomOf="@id/file_name"
         tools:text="1.2 MB · 2023-10-27 14:30" />
+
+    <ImageButton
+        android:id="@+id/file_action"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/smb_server_actions"
+        android:src="@drawable/ic_menu"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="?attr/colorOnSurfaceVariant" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

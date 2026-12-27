@@ -26,7 +26,8 @@ import java.util.Locale
 
 class FileAdapter(
     private val onItemClick: (FileModel) -> Unit,
-    private val onItemLongClick: ((FileModel) -> Unit)? = null
+    private val onItemLongClick: ((FileModel) -> Unit)? = null,
+    private val onItemActionClick: ((FileModel) -> Unit)? = null
 ) :
     ListAdapter<FileModel, FileAdapter.FileViewHolder>(FileDiffCallback()) {
 
@@ -77,6 +78,7 @@ class FileAdapter(
         abstract val iconView: ImageView
         abstract val nameView: TextView
         abstract val infoView: TextView
+        abstract val actionView: View
 
         abstract fun bind(file: FileModel, viewMode: FileModel.ViewMode)
 
@@ -97,9 +99,10 @@ class FileAdapter(
         override val iconView: ImageView get() = binding.fileIcon
         override val nameView: TextView get() = binding.fileName
         override val infoView: TextView get() = binding.fileInfo
+        override val actionView: View get() = binding.fileAction
 
         override fun bind(file: FileModel, viewMode: FileModel.ViewMode) {
-            bindCommon(this, file, viewMode, onItemClick, onItemLongClick)
+            bindCommon(this, file, viewMode, onItemClick, onItemLongClick, onItemActionClick)
             bindListInfo(binding, file)
         }
     }
@@ -109,9 +112,10 @@ class FileAdapter(
         override val iconView: ImageView get() = binding.fileIcon
         override val nameView: TextView get() = binding.fileName
         override val infoView: TextView get() = binding.fileInfo
+        override val actionView: View get() = binding.fileAction
 
         override fun bind(file: FileModel, viewMode: FileModel.ViewMode) {
-            bindCommon(this, file, viewMode, onItemClick, onItemLongClick)
+            bindCommon(this, file, viewMode, onItemClick, onItemLongClick, onItemActionClick)
             // Grid 模式始终不显示 info 行
             binding.fileInfo.visibility = View.GONE
         }
@@ -154,7 +158,8 @@ class FileAdapter(
             file: FileModel,
             viewMode: FileModel.ViewMode,
             onItemClick: (FileModel) -> Unit,
-            onItemLongClick: ((FileModel) -> Unit)?
+            onItemLongClick: ((FileModel) -> Unit)?,
+            onItemActionClick: ((FileModel) -> Unit)?
         ) {
             holder.nameView.text = file.name
             val kind = file.kind
@@ -193,7 +198,9 @@ class FileAdapter(
             }
 
             holder.itemView.setOnClickListener { onItemClick(file) }
-            if (onItemLongClick != null && file.itemType == FileModel.ItemType.FILE) {
+            val supportsLongClick = file.itemType == FileModel.ItemType.FILE ||
+                file.itemType == FileModel.ItemType.SERVER
+            if (onItemLongClick != null && supportsLongClick) {
                 holder.itemView.isLongClickable = true
                 holder.itemView.setOnLongClickListener {
                     onItemLongClick(file)
@@ -202,6 +209,13 @@ class FileAdapter(
             } else {
                 holder.itemView.isLongClickable = false
                 holder.itemView.setOnLongClickListener(null)
+            }
+            if (onItemActionClick != null && file.itemType == FileModel.ItemType.SERVER) {
+                holder.actionView.visibility = View.VISIBLE
+                holder.actionView.setOnClickListener { onItemActionClick(file) }
+            } else {
+                holder.actionView.visibility = View.GONE
+                holder.actionView.setOnClickListener(null)
             }
         }
 
