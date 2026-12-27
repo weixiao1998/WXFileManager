@@ -62,7 +62,7 @@ app/src/main/java/dev/weixiao/wxfilemanager/
 
 - **本地文件**: `ui/local/LocalFragment.kt`、`viewmodel/LocalViewModel.kt`
 - **SMB 网络共享**: `ui/smb/SmbFragment.kt`、`viewmodel/SmbViewModel.kt`、`utils/SmbManager.kt`；连接管理详见 [docs/SMB_CONNECTION.md](docs/SMB_CONNECTION.md)
-- **设置与缓存**: `ui/settings/SettingsActivity.kt`、`utils/CacheManager.kt`
+- **设置与缓存**: `ui/settings/SettingsActivity.kt`、`utils/CacheManager.kt`、`utils/AppPreferences.kt`、`utils/StoragePermission.kt`
 - **文件查看器**: `ui/viewer/`（图片 `ImageViewerActivity`、视频 `VlcVideoPlayerActivity`、文本 `TextViewerActivity`）
 - **搜索**: `ui/viewer/SearchActivity.kt`
 
