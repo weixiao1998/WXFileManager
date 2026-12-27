@@ -9,7 +9,7 @@ buildscript {
             "com.google.guava:guava:33.8.0-jre",
             "commons-io:commons-io:2.22.0",
             "org.apache.commons:commons-lang3:3.22.0",
-            "org.bitbucket.b_c:jose4j:0.9.6",
+            "org.bitbucket.b_c:jose4j:0.9.7",
             "org.jdom:jdom2:2.0.6.1",
             "org.apache.httpcomponents:httpclient:4.5.14"
         )
