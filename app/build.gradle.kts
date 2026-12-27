@@ -48,6 +48,20 @@ android {
 
 }
 
+// The lint tool and annotation processors resolve their own copies of these
+// libraries; the app runtime constraints and the buildscript overrides don't
+// cover those configurations.
+configurations.configureEach {
+    resolutionStrategy.force(
+        "org.bouncycastle:bcprov-jdk18on:1.87",
+        "org.bouncycastle:bcpkix-jdk18on:1.87",
+        "com.google.guava:guava:33.8.0-jre",
+        "commons-io:commons-io:2.22.0",
+        "org.apache.commons:commons-lang3:3.22.0",
+        "org.apache.httpcomponents:httpclient:4.5.14"
+    )
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.documentfile)
