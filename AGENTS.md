@@ -19,7 +19,10 @@ Android 文件管理器，支持本地文件浏览与 SMB 局域网共享。
 | 导航 | Navigation Component |
 | 图片加载 | Glide |
 | 视频播放 | libVLC |
+| 视频缩略图 | FFmpegMediaMetadataRetriever |
 | SMB 协议 | smbj + dcerpc |
+| 文本处理 | juniversalchardet + Prism4j |
+| 加密存储 | AndroidX Security Crypto |
 | 异步 | Kotlin Coroutines + Lifecycle |
 
 ## AI Agent 工作原则
@@ -49,14 +52,35 @@ app/src/main/java/dev/weixiao/wxfilemanager/
 ├── ui/               # Activity / Fragment
 │   ├── local/        # 本地文件模块
 │   ├── smb/          # SMB 网络共享模块
-│   └── viewer/       # 文件查看器（图片/视频）
+│   ├── settings/     # 设置（缓存管理）
+│   └── viewer/       # 文件查看器（图片/视频/文本）与搜索
 ├── utils/            # 工具类
 └── viewmodel/        # ViewModel
 ```
 
 ## 模块索引
 
-- **SMB 连接管理**: 详见 [docs/SMB_CONNECTION.md](docs/SMB_CONNECTION.md)
+- **本地文件**: `ui/local/LocalFragment.kt`、`viewmodel/LocalViewModel.kt`
+- **SMB 网络共享**: `ui/smb/SmbFragment.kt`、`viewmodel/SmbViewModel.kt`、`utils/SmbManager.kt`；连接管理详见 [docs/SMB_CONNECTION.md](docs/SMB_CONNECTION.md)
+- **设置与缓存**: `ui/settings/SettingsActivity.kt`、`utils/CacheManager.kt`
+- **文件查看器**: `ui/viewer/`（图片 `ImageViewerActivity`、视频 `VlcVideoPlayerActivity`、文本 `TextViewerActivity`）
+- **搜索**: `ui/viewer/SearchActivity.kt`
+
+## 参考资源索引
+
+### 项目文档
+
+- [README.md](README.md): 功能特性、构建与使用说明
+- [docs/SMB_CONNECTION.md](docs/SMB_CONNECTION.md): SMB 连接管理、重连、目录缓存与并发边界
+
+### 外部文档
+
+- [SMBJ](https://github.com/hierynomus/smbj): SMB 协议库
+- [libVLC](https://wiki.videolan.org/LibVLC/): 视频播放
+- [Glide](https://github.com/bumptech/glide): 图片加载与磁盘缓存
+- [Kotlin Coroutines](https://kotlinlang.org/docs/coroutines-overview.html): 协程与异步处理
+- [Material Components for Android](https://github.com/material-components/material-components-android): Material 3 组件与底部弹窗
+- [AndroidX Navigation](https://developer.android.com/guide/navigation): 页面导航
 
 ## 构建命令
 
