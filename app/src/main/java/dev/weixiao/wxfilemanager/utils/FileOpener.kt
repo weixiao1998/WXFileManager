@@ -28,9 +28,7 @@ object FileOpener {
     }
 
     fun openWithExternalApp(context: Context, file: FileModel) {
-        val uri = getLocalFileUri(context, file) ?: run {
-            return
-        }
+        val uri = getLocalFileUri(context, file)
         val mimeType = getFileMimeType(file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType)
@@ -122,14 +120,10 @@ object FileOpener {
             }
         }
 
-    private fun getLocalFileUri(context: Context, file: FileModel): Uri? {
-        return if (SafManager.isRestrictedPath(file.path)) {
-            SafManager.getFileUri(context, file.path)
-        } else {
-            val javaFile = File(file.path)
-            val authority = "${context.packageName}.fileprovider"
-            FileProvider.getUriForFile(context, authority, javaFile)
-        }
+    private fun getLocalFileUri(context: Context, file: FileModel): Uri {
+        val javaFile = File(file.path)
+        val authority = "${context.packageName}.fileprovider"
+        return FileProvider.getUriForFile(context, authority, javaFile)
     }
 
     private fun getFileMimeType(file: FileModel): String {

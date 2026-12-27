@@ -10,7 +10,6 @@ import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import dev.weixiao.wxfilemanager.databinding.ItemImageViewerBinding
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.ImageDecodePolicy
-import dev.weixiao.wxfilemanager.utils.SafManager
 
 class ImagePagerAdapter(private val onItemClick: () -> Unit) : ListAdapter<FileModel, ImagePagerAdapter.ViewHolder>(DiffCallback()) {
 
@@ -60,15 +59,7 @@ class ImagePagerAdapter(private val onItemClick: () -> Unit) : ListAdapter<FileM
         fun bind(file: FileModel) {
             binding.imageView.resetZoom()
 
-            val loadModel: Any = if (file.isSmb) {
-                file
-            } else {
-                if (SafManager.isRestrictedPath(file.path)) {
-                    SafManager.getFileUri(binding.root.context, file.path) ?: file.path
-                } else {
-                    file.path
-                }
-            }
+            val loadModel: Any = if (file.isSmb) file else file.path
 
             val displayMetrics = binding.root.resources.displayMetrics
             val decodeSize = ImageDecodePolicy.calculate(

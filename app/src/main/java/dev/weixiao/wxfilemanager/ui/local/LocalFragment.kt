@@ -1,20 +1,16 @@
 package dev.weixiao.wxfilemanager.ui.local
 
-import android.app.Activity
 import android.view.View
-import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.ui.BaseFileListFragment
 import dev.weixiao.wxfilemanager.utils.FileOpener
-import dev.weixiao.wxfilemanager.utils.SafManager
+import dev.weixiao.wxfilemanager.utils.StorageAccessPolicy
 import dev.weixiao.wxfilemanager.viewmodel.FileListViewModel
 import dev.weixiao.wxfilemanager.viewmodel.LocalViewModel
 import dev.weixiao.wxfilemanager.viewmodel.MainViewModel
@@ -25,22 +21,14 @@ class LocalFragment : BaseFileListFragment() {
     private val viewModel: LocalViewModel by viewModels()
     override val mainViewModel: MainViewModel by activityViewModels()
     override val fileListViewModel: FileListViewModel get() = viewModel
-    private var permissionDialog: AlertDialog? = null
-
-    private val safLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val uri = result.data?.data
-            val path = viewModel.requestPermissionPath.value
-            if (uri != null && path != null) {
-                SafManager.saveUriPermission(requireContext(), path, uri)
-                viewModel.onPermissionGranted(path)
-            }
-        } else {
-            viewModel.clearPermissionRequest()
-        }
-    }
 
     override fun isSmb(): Boolean = false
+
+    override fun isNewFolderActionAvailable(): Boolean =
+        viewModel.restrictedDirectory.value == null
+
+    override fun shouldShowEmptyState(): Boolean =
+        viewModel.restrictedDirectory.value == null
 
     override fun getScrollPositionKey(): String? = viewModel.currentPath.value
 
@@ -71,16 +59,23 @@ class LocalFragment : BaseFileListFragment() {
     override fun setupObservers() {
         viewModel.filteredFiles.observe(viewLifecycleOwner) { files ->
             submitFileList(files)
+            renderContentState()
+        }
+
+        viewModel.restrictedDirectory.observe(viewLifecycleOwner) {
+            renderContentState()
+        }
+
+        viewModel.loading.observe(viewLifecycleOwner) {
+            renderContentState()
         }
 
         viewModel.breadcrumbs.observe(viewLifecycleOwner) { crumbs ->
             updateBreadcrumbUI(crumbs)
         }
 
-        viewModel.requestPermissionPath.observe(viewLifecycleOwner) { path ->
-            if (path != null) {
-                showSafPermissionDialog(path)
-            }
+        binding.restrictedStateAction.setOnClickListener {
+            viewModel.openOwnAppDataDirectory()
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -95,30 +90,24 @@ class LocalFragment : BaseFileListFragment() {
         }
     }
 
-    private fun showSafPermissionDialog(path: String) {
-        permissionDialog?.dismiss()
-        permissionDialog = MaterialAlertDialogBuilder(requireContext())
-            .setTitle("需要权限")
-            .setMessage("Android 系统限制访问 $path 目录。请在接下来的界面中点击\"使用此文件夹\"并授予权限。")
-            .setPositiveButton("去授权") { _, _ ->
-                val intent = SafManager.getActionOpenDocumentTreeIntent(path)
-                if (intent != null) {
-                    safLauncher.launch(intent)
-                } else {
-                    Toast.makeText(context, "无法发起授权请求", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("取消") { _, _ ->
-                viewModel.clearPermissionRequest()
-            }
-            .setCancelable(false)
-            .show()
-    }
-
-    override fun onDestroyView() {
-        permissionDialog?.dismiss()
-        permissionDialog = null
-        super.onDestroyView()
+    private fun renderContentState() {
+        val restricted = viewModel.restrictedDirectory.value
+        if (restricted != null) {
+            binding.restrictedState.visibility = View.VISIBLE
+            binding.recyclerView.visibility = View.GONE
+            binding.emptyText.visibility = View.GONE
+            binding.restrictedStateMessage.text = getString(
+                R.string.restricted_state_message,
+                StorageAccessPolicy.restrictedAreaName(restricted.zone)
+            )
+        } else {
+            binding.restrictedState.visibility = View.GONE
+            binding.recyclerView.visibility = View.VISIBLE
+            val showEmpty = viewModel.loading.value != true &&
+                viewModel.filteredFiles.value.isNullOrEmpty()
+            binding.emptyText.visibility = if (showEmpty) View.VISIBLE else View.GONE
+        }
+        updateNewFolderActionVisibility()
     }
 
     private fun updateBreadcrumbUI(crumbs: List<LocalViewModel.BreadcrumbItem>) {

@@ -14,7 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.weixiao.wxfilemanager.model.FileModel
-import dev.weixiao.wxfilemanager.utils.SafManager
+import dev.weixiao.wxfilemanager.utils.StorageAccessPolicy
 import dev.weixiao.wxfilemanager.utils.StoragePermission
 import java.io.File
 
@@ -35,8 +35,8 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
     private val _breadcrumbs = MutableLiveData<List<BreadcrumbItem>>()
     val breadcrumbs: LiveData<List<BreadcrumbItem>> = _breadcrumbs
 
-    private val _requestPermissionPath = MutableLiveData<String?>()
-    val requestPermissionPath: LiveData<String?> = _requestPermissionPath
+    private val _restrictedDirectory = MutableLiveData<RestrictedDirectory?>()
+    val restrictedDirectory: LiveData<RestrictedDirectory?> = _restrictedDirectory
 
     private var currentSearchQuery = ""
     private var currentSortMode = FileModel.SortMode.NAME_ASC
@@ -48,6 +48,11 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
     override val viewMode: LiveData<FileModel.ViewMode> = _viewMode
 
     data class BreadcrumbItem(val name: String, val path: String)
+    data class RestrictedDirectory(
+        val path: String,
+        val zone: StorageAccessPolicy.Zone,
+        val ownAppDataPath: String
+    )
 
     init {
         val rootPath = Environment.getExternalStorageDirectory().absolutePath
@@ -59,17 +64,27 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
         val generation = ++loadGeneration
         loadJob?.cancel()
 
-        if (SafManager.needsPermission(getApplication(), path)) {
+        val app = getApplication<Application>()
+        val zone = StorageAccessPolicy.zoneOf(app, path)
+        if (zone.isRestricted) {
+            awaitingStoragePermission = false
             _loading.value = false
-            _requestPermissionPath.value = path
+            _currentPath.value = path
+            updateBreadcrumbs(path)
+            _restrictedDirectory.value = RestrictedDirectory(
+                path = path,
+                zone = zone,
+                ownAppDataPath = StorageAccessPolicy.ownAppDataDirectory(app)
+            )
+            _files.value = emptyList()
+            applyFilterAndSort()
             return
         }
 
-        if (!SafManager.isRestrictedPath(path) &&
-            !StoragePermission.hasStorageAccess(getApplication())
-        ) {
+        if (!zone.isOwnApp && !StoragePermission.hasStorageAccess(app)) {
             awaitingStoragePermission = true
             _loading.value = false
+            _restrictedDirectory.value = null
             _currentPath.value = path
             updateBreadcrumbs(path)
             _files.value = emptyList()
@@ -79,31 +94,13 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
         awaitingStoragePermission = false
 
         _loading.value = true
+        _restrictedDirectory.value = null
         _currentPath.value = path
         updateBreadcrumbs(path)
         loadJob = viewModelScope.launch {
             try {
                 val list = withContext(Dispatchers.IO) {
-                    if (SafManager.isRestrictedPath(path)) {
-                        SafManager.listFiles(getApplication(), path)
-                    } else {
-                        val dir = File(path)
-                        val files = dir.listFiles()?.toList() ?: emptyList()
-                        files.map { file ->
-                            val mimeType = if (file.isDirectory) null else {
-                                val extension = file.extension.lowercase()
-                                MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-                            }
-                            FileModel(
-                                name = file.name,
-                                path = file.absolutePath,
-                                isDirectory = file.isDirectory,
-                                size = if (file.isDirectory) 0 else file.length(),
-                                lastModified = file.lastModified(),
-                                mimeType = mimeType
-                            )
-                        }
-                    }
+                    listLocalFiles(path)
                 }
                 if (generation != loadGeneration) return@launch
                 _files.value = list
@@ -131,13 +128,11 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
         loadFiles(_currentPath.value ?: Environment.getExternalStorageDirectory().absolutePath)
     }
 
-    fun onPermissionGranted(path: String) {
-        _requestPermissionPath.value = null
+    /** 受限目录页面上的“查看本应用数据目录”入口。 */
+    fun openOwnAppDataDirectory() {
+        val path = _restrictedDirectory.value?.ownAppDataPath
+            ?: StorageAccessPolicy.ownAppDataDirectory(getApplication())
         loadFiles(path)
-    }
-
-    fun clearPermissionRequest() {
-        _requestPermissionPath.value = null
     }
 
     fun setSearchQuery(query: String) {
@@ -190,7 +185,8 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
     fun navigateUp(): Boolean {
         val current = _currentPath.value ?: return false
         val parent = File(current).parentFile
-        if (parent != null && parent.canRead()) {
+        val zone = StorageAccessPolicy.zoneOf(getApplication(), current)
+        if (parent != null && (zone.isRestricted || zone.isOwnApp || parent.canRead())) {
             loadFiles(parent.absolutePath)
             return true
         }
@@ -200,6 +196,25 @@ class LocalViewModel(application: Application) : AndroidViewModel(application), 
     fun getParentPath(): String? {
         val current = _currentPath.value ?: return null
         return File(current).parentFile?.absolutePath
+    }
+
+    private fun listLocalFiles(path: String): List<FileModel> {
+        val dir = File(path)
+        val files = dir.listFiles()?.toList() ?: emptyList()
+        return files.map { file ->
+            val mimeType = if (file.isDirectory) null else {
+                val extension = file.extension.lowercase()
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            }
+            FileModel(
+                name = file.name,
+                path = file.absolutePath,
+                isDirectory = file.isDirectory,
+                size = if (file.isDirectory) 0 else file.length(),
+                lastModified = file.lastModified(),
+                mimeType = mimeType
+            )
+        }
     }
 
     companion object {

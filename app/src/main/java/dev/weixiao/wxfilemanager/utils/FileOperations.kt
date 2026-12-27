@@ -2,13 +2,14 @@ package dev.weixiao.wxfilemanager.utils
 
 import android.content.Context
 import android.util.Log
+import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.model.FileModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 第一阶段的本地 / SAF / SMB 文件管理操作：新建文件夹、重命名、删除。
+ * 本地 / SMB 文件管理操作：新建文件夹、重命名、删除。
  * 所有会读写存储的操作都在 IO 线程执行，调用方只需要处理 [Result]。
  */
 object FileOperations {
@@ -47,11 +48,14 @@ object FileOperations {
     ): Result = withContext(Dispatchers.IO) {
         validateName(rawName, isSmb)?.let { return@withContext Result.Error(it) }
         val name = rawName.trim()
+        if (!isSmb && StorageAccessPolicy.zoneOf(context, parentPath).isRestricted) {
+            return@withContext Result.Error(
+                context.getString(R.string.restricted_operation_not_allowed)
+            )
+        }
         try {
             val created = if (isSmb) {
                 SmbManager.createDirectory(joinSmbPath(parentPath, name))
-            } else if (SafManager.isRestrictedPath(parentPath)) {
-                SafManager.createDirectory(context, parentPath, name)
             } else {
                 val parent = File(parentPath)
                 val target = File(parent, name)
@@ -81,12 +85,15 @@ object FileOperations {
         if (file.path.isBlank()) return@withContext Result.Error("无效的路径")
         val name = rawNewName.trim()
         if (name == file.name) return@withContext Result.Error("名称未修改")
+        if (!file.isSmb && StorageAccessPolicy.zoneOf(context, file.path).isRestricted) {
+            return@withContext Result.Error(
+                context.getString(R.string.restricted_operation_not_allowed)
+            )
+        }
         try {
             val renamed = if (file.isSmb) {
                 val parentPath = file.path.substringBeforeLast('\\', "")
                 SmbManager.rename(file.path, joinSmbPath(parentPath, name), file.isDirectory)
-            } else if (SafManager.isRestrictedPath(file.path)) {
-                SafManager.rename(context, file.path, name)
             } else {
                 val source = File(file.path)
                 val parent = source.parentFile
@@ -114,11 +121,14 @@ object FileOperations {
         file: FileModel
     ): Result = withContext(Dispatchers.IO) {
         if (file.path.isBlank()) return@withContext Result.Error("无效的路径")
+        if (!file.isSmb && StorageAccessPolicy.zoneOf(context, file.path).isRestricted) {
+            return@withContext Result.Error(
+                context.getString(R.string.restricted_operation_not_allowed)
+            )
+        }
         try {
             val deleted = if (file.isSmb) {
                 SmbManager.delete(file.path, file.isDirectory)
-            } else if (SafManager.isRestrictedPath(file.path)) {
-                SafManager.delete(context, file.path)
             } else {
                 val target = File(file.path)
                 when {

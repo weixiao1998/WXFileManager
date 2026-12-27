@@ -19,6 +19,7 @@ import dev.weixiao.wxfilemanager.databinding.ItemFileGridBinding
 import dev.weixiao.wxfilemanager.databinding.ItemFileListBinding
 import dev.weixiao.wxfilemanager.model.FileKind
 import dev.weixiao.wxfilemanager.model.FileModel
+import dev.weixiao.wxfilemanager.utils.StorageAccessPolicy
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -207,10 +208,19 @@ class FileAdapter(
         private fun bindListInfo(binding: ItemFileListBinding, file: FileModel) {
             when (file.itemType) {
                 FileModel.ItemType.FILE -> {
+                    val context = binding.root.context
                     val date = DATE_FORMATTER.get()!!.format(Date(file.lastModified))
                     val sizeStr = if (file.isDirectory) "文件夹"
-                    else Formatter.formatShortFileSize(binding.root.context, file.size)
-                    binding.fileInfo.text = "$date · $sizeStr"
+                    else Formatter.formatShortFileSize(context, file.size)
+                    val restrictionNote = if (
+                        !file.isSmb && file.isDirectory &&
+                        StorageAccessPolicy.zoneOf(context, file.path).isRestricted
+                    ) {
+                        " · ${context.getString(R.string.restricted_entry_note)}"
+                    } else {
+                        ""
+                    }
+                    binding.fileInfo.text = "$date · $sizeStr$restrictionNote"
                     binding.fileInfo.visibility = View.VISIBLE
                 }
                 FileModel.ItemType.SERVER -> {

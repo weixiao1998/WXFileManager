@@ -22,14 +22,13 @@ import dev.weixiao.wxfilemanager.adapter.FileAdapter
 import dev.weixiao.wxfilemanager.databinding.ActivitySearchBinding
 import dev.weixiao.wxfilemanager.model.FileKind
 import dev.weixiao.wxfilemanager.model.FileModel
-import dev.weixiao.wxfilemanager.utils.SafManager
 import dev.weixiao.wxfilemanager.utils.SearchLimits
 import dev.weixiao.wxfilemanager.utils.SmbManager
+import dev.weixiao.wxfilemanager.utils.StorageAccessPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -42,7 +41,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -58,6 +56,7 @@ class SearchActivity : AppCompatActivity() {
     private var rootPath: String = ""
     private var isSmb: Boolean = false
     private var smbShare: String? = null
+    private var restrictedArea: String? = null
 
     /** 是否已在当前关键字下弹过"达到上限"提示，避免重复 Toast */
     private var limitToastShown: Boolean = false
@@ -78,6 +77,13 @@ class SearchActivity : AppCompatActivity() {
         rootPath = intent.getStringExtra("path") ?: ""
         isSmb = intent.getBooleanExtra("isSmb", false)
         smbShare = intent.getStringExtra("smb_share")
+        restrictedArea = if (isSmb) {
+            null
+        } else {
+            StorageAccessPolicy.zoneOf(this, rootPath).let { zone ->
+                if (zone.isRestricted) StorageAccessPolicy.restrictedAreaName(zone) else null
+            }
+        }
 
         adapter = FileAdapter(onItemClick = { file -> handleFileClick(file) })
 
@@ -96,6 +102,13 @@ class SearchActivity : AppCompatActivity() {
             } else {
                 false
             }
+        }
+
+        val blockedArea = restrictedArea
+        if (blockedArea != null) {
+            binding.etSearch.isEnabled = false
+            showRestrictedState(blockedArea)
+            return
         }
 
         // 通过 flatMapLatest 保证每次新关键字都会取消上一次未完成的搜索任务。
@@ -134,6 +147,15 @@ class SearchActivity : AppCompatActivity() {
             binding.etSearch.requestFocus()
             showKeyboard()
         }
+    }
+
+    private fun showRestrictedState(area: String) {
+        binding.tvSummary.visibility = View.GONE
+        binding.progressIndicator.visibility = View.GONE
+        showEmptyState(
+            R.string.restricted_state_title,
+            getString(R.string.restricted_search_message, area)
+        )
     }
 
     private fun renderSnapshot(snapshot: SearchSnapshot) {
@@ -245,24 +267,13 @@ class SearchActivity : AppCompatActivity() {
     /**
      * 把搜索调用包装成 Flow，便于配合 flatMapLatest 实现自动取消。
      * SMB 分支使用 [SmbManager.searchRecursiveFlow] 的增量结果，边搜边刷新。
-     * 本地/SAF 分支共享结果上限，并通过 isActive 回调响应协程取消。
+     * 本地分支直接遍历共享存储，跳过受系统限制的其他应用数据目录，并共享结果上限。
      */
     private fun searchAsFlow(path: String, query: String, isSmb: Boolean) = flow {
         if (isSmb) {
             SmbManager.searchRecursiveFlow(path, query).collect { emit(it) }
         } else {
-            val searchContext = currentCoroutineContext()
-            val results = if (SafManager.isRestrictedPath(path)) {
-                SafManager.searchRecursive(
-                    this@SearchActivity,
-                    path,
-                    query,
-                    isActive = { searchContext.isActive }
-                )
-            } else {
-                searchLocalRecursive(File(path), query)
-            }
-            emit(results)
+            emit(searchLocalRecursive(File(path), query))
         }
     }
 
@@ -272,27 +283,40 @@ class SearchActivity : AppCompatActivity() {
      */
     private suspend fun searchLocalRecursive(dir: File, query: String): List<FileModel> = coroutineScope {
         val results = mutableListOf<FileModel>()
-        for (file in dir.walkTopDown()) {
+        val pending = ArrayDeque<File>()
+        pending.addLast(dir)
+        while (pending.isNotEmpty() && results.size < SearchLimits.MAX_RESULTS) {
             ensureActive()
-            if (results.size >= SearchLimits.MAX_RESULTS) break
-            if (file.name.contains(query, ignoreCase = true) && file.absolutePath != dir.absolutePath) {
-                val isDirectory = file.isDirectory
-                val extension = file.extension.lowercase()
-                val mimeType = if (isDirectory) null else {
-                    android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-                }
-                results.add(
-                    FileModel(
-                        name = file.name,
-                        path = file.absolutePath,
-                        isDirectory = isDirectory,
-                        size = if (isDirectory) 0 else file.length(),
-                        lastModified = file.lastModified(),
-                        mimeType = mimeType,
-                        isSmb = false
-                    )
-                )
+            val current = pending.removeLast()
+            val children = current.listFiles() ?: continue
+            for (file in children) {
+                ensureActive()
                 if (results.size >= SearchLimits.MAX_RESULTS) break
+                // 搜索时跳过系统受限的其他应用私有目录，避免无意义扫描。
+                if (StorageAccessPolicy.zoneOf(this@SearchActivity, file.absolutePath).isRestricted) {
+                    continue
+                }
+                if (file.isDirectory) {
+                    pending.addLast(file)
+                }
+                if (file.name.contains(query, ignoreCase = true) && file.absolutePath != dir.absolutePath) {
+                    val isDirectory = file.isDirectory
+                    val extension = file.extension.lowercase()
+                    val mimeType = if (isDirectory) null else {
+                        android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                    }
+                    results.add(
+                        FileModel(
+                            name = file.name,
+                            path = file.absolutePath,
+                            isDirectory = isDirectory,
+                            size = if (isDirectory) 0 else file.length(),
+                            lastModified = file.lastModified(),
+                            mimeType = mimeType,
+                            isSmb = false
+                        )
+                    )
+                }
             }
         }
         results

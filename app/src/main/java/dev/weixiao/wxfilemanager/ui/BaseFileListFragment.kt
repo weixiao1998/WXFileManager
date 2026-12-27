@@ -128,12 +128,16 @@ abstract class BaseFileListFragment : Fragment() {
 
     protected fun submitFileList(files: List<FileModel>) {
         adapter.submitList(files) {
-            binding.emptyText.visibility = if (files.isEmpty()) View.VISIBLE else View.GONE
+            binding.emptyText.visibility =
+                if (files.isEmpty() && shouldShowEmptyState()) View.VISIBLE else View.GONE
             if (fileListViewModel.loading.value != true) {
                 restoreScrollPosition()
             }
         }
     }
+
+    /** 子类展示自定义状态（例如系统受限页）时可关闭普通空状态，避免文案重叠。 */
+    protected open fun shouldShowEmptyState(): Boolean = true
 
     protected open fun isNewFolderActionAvailable(): Boolean = true
 

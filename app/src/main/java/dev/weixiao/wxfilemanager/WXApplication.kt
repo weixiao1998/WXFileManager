@@ -1,6 +1,7 @@
 package dev.weixiao.wxfilemanager
 
 import android.app.Application
+import android.content.Intent
 import android.util.Log
 import com.bumptech.glide.Glide
 import kotlinx.coroutines.CoroutineScope
@@ -20,8 +21,37 @@ class WXApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        releaseLegacySafGrants()
         ensureCachePrivacy()
         autoClearCache()
+    }
+
+    /**
+     * 旧版本曾保存 Android/data 的 SAF 目录授权，但该方案在 Android 11+ 无法生效。
+     * 启动时释放遗留的持久化 URI 授权并清掉旧偏好，避免残留状态干扰判断。
+     */
+    private fun releaseLegacySafGrants() {
+        try {
+            contentResolver.persistedUriPermissions.forEach { permission ->
+                var modes = 0
+                if (permission.isReadPermission) {
+                    modes = modes or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                }
+                if (permission.isWritePermission) {
+                    modes = modes or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                }
+                if (modes != 0) {
+                    try {
+                        contentResolver.releasePersistableUriPermission(permission.uri, modes)
+                    } catch (e: SecurityException) {
+                        Log.w(TAG, "release legacy SAF grant failed: ${permission.uri}", e)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "release legacy SAF grants failed", e)
+        }
+        getSharedPreferences(LEGACY_SAF_PREFS, MODE_PRIVATE).edit().clear().apply()
     }
 
     /**
@@ -83,5 +113,6 @@ class WXApplication : Application() {
 
     companion object {
         private const val TAG = "WXApplication"
+        private const val LEGACY_SAF_PREFS = "saf_prefs"
     }
 }

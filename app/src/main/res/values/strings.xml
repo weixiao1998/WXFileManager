@@ -15,6 +15,12 @@
     <string name="storage_permission_title">需要存储权限</string>
     <string name="storage_permission_open_settings">去设置</string>
     <string name="storage_permission_settings_unavailable">无法打开系统权限设置</string>
+    <string name="restricted_state_title">系统限制访问</string>
+    <string name="restricted_state_message">从 Android 11 起，系统禁止应用浏览 %1$s 中其他应用的数据。你仍可访问本应用自己的数据目录。</string>
+    <string name="restricted_action_view_app_data">查看本应用数据目录</string>
+    <string name="restricted_entry_note">系统限制</string>
+    <string name="restricted_search_message">系统禁止应用搜索 %1$s 中其他应用的数据。你可以在普通目录或本应用数据目录中搜索。</string>
+    <string name="restricted_operation_not_allowed">此目录受系统限制，无法执行此操作</string>
     <string name="smb_secure_storage_unavailable">设备安全存储不可用，SMB 密码将不会被保存</string>
     <string name="orientation_controlled_by_system">当前屏幕尺寸下无法强制横竖屏，请旋转设备或调整窗口</string>
     <string name="subtitle_select_title">字幕选择</string>

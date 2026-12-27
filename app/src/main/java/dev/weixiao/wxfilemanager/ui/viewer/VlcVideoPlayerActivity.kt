@@ -64,8 +64,8 @@ import dev.weixiao.wxfilemanager.model.FileKind
 import dev.weixiao.wxfilemanager.model.FileModel
 import dev.weixiao.wxfilemanager.utils.MediaSidecar
 import dev.weixiao.wxfilemanager.utils.OrientationSupport
-import dev.weixiao.wxfilemanager.utils.SafManager
 import dev.weixiao.wxfilemanager.utils.SmbManager
+import dev.weixiao.wxfilemanager.utils.StorageAccessPolicy
 import java.io.File as JFile
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -438,23 +438,25 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
 
                 val files = if (isSmb) {
                     SmbManager.listFiles(parentPath)
+                } else if (StorageAccessPolicy.zoneOf(
+                        this@VlcVideoPlayerActivity,
+                        parentPath
+                    ).isRestricted
+                ) {
+                    emptyList()
                 } else {
-                    if (SafManager.isRestrictedPath(parentPath)) {
-                        SafManager.listFiles(this@VlcVideoPlayerActivity, parentPath)
-                    } else {
-                        JFile(parentPath).listFiles()?.map { file ->
-                            FileModel(
-                                name = file.name,
-                                path = file.absolutePath,
-                                isDirectory = file.isDirectory,
-                                size = file.length(),
-                                lastModified = file.lastModified(),
-                                mimeType = null,
-                                isSmb = false,
-                                smbUrl = ""
-                            )
-                        } ?: emptyList()
-                    }
+                    JFile(parentPath).listFiles()?.map { file ->
+                        FileModel(
+                            name = file.name,
+                            path = file.absolutePath,
+                            isDirectory = file.isDirectory,
+                            size = file.length(),
+                            lastModified = file.lastModified(),
+                            mimeType = null,
+                            isSmb = false,
+                            smbUrl = ""
+                        )
+                    } ?: emptyList()
                 }
 
                 videoList = files.filter { it.kind == FileKind.VIDEO }.sortedBy { it.name.lowercase() }
@@ -1024,11 +1026,7 @@ class VlcVideoPlayerActivity : AppCompatActivity() {
                         Uri.parse("smb://$encodedPath")
                     }
                 } else {
-                    if (SafManager.isRestrictedPath(path)) {
-                        SafManager.getFileUri(this@VlcVideoPlayerActivity, path) ?: Uri.parse("file://$path")
-                    } else {
-                        Uri.parse("file://$path")
-                    }
+                    Uri.parse("file://$path")
                 }
                 
                 withContext(Dispatchers.Main) {

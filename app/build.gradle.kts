@@ -64,7 +64,6 @@ configurations.configureEach {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.documentfile)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
     
