@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.animation.DecelerateInterpolator
 import androidx.appcompat.widget.AppCompatImageView
+import dev.weixiao.wxfilemanager.utils.ImageDecodePolicy
 
 /**
  * 支持双指缩放、双击切换缩放和放大后的单指拖动的图片控件。
@@ -74,9 +75,14 @@ class ZoomableImageView @JvmOverloads constructor(
                     animateMatrix(baseMatrix, MIN_SCALE)
                 } else {
                     val targetMatrix = Matrix(baseMatrix)
-                    targetMatrix.postScale(DOUBLE_TAP_SCALE, DOUBLE_TAP_SCALE, e.x, e.y)
+                    targetMatrix.postScale(
+                        ImageDecodePolicy.TARGET_ZOOM_SCALE,
+                        ImageDecodePolicy.TARGET_ZOOM_SCALE,
+                        e.x,
+                        e.y
+                    )
                     constrainMatrix(targetMatrix)
-                    animateMatrix(targetMatrix, DOUBLE_TAP_SCALE)
+                    animateMatrix(targetMatrix, ImageDecodePolicy.TARGET_ZOOM_SCALE)
                 }
                 return true
             }
@@ -283,7 +289,6 @@ class ZoomableImageView @JvmOverloads constructor(
     private companion object {
         private const val MIN_SCALE = 1f
         private const val MAX_SCALE = 5f
-        private const val DOUBLE_TAP_SCALE = 2.5f
         private const val ZOOM_ANIMATION_DURATION = 200L
     }
 }

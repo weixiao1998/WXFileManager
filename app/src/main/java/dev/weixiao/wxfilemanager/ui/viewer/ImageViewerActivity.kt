@@ -135,5 +135,10 @@ class ImageViewerActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateRotateIcon()
+        binding.root.post {
+            if (::adapter.isInitialized) {
+                adapter.refreshViewport()
+            }
+        }
     }
 }
