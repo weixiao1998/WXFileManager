@@ -75,14 +75,22 @@
     <string name="sort_date_asc">日期 旧 → 新</string>
     <string name="sort_size_desc">大小 大 → 小</string>
     <string name="sort_size_asc">大小 小 → 大</string>
-    <string name="view_settings_cache">缓存</string>
-    <string name="cache_thumbnail_size">缩略图缓存：%1$s</string>
-    <string name="cache_temp_size">临时文件：%1$s</string>
+    <string name="action_done">完成</string>
+
+    <!-- Settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_cache_title">缓存</string>
+    <string name="settings_cache_summary">清理应用产生的缩略图和临时文件，不会删除你的个人文件。</string>
+    <string name="cache_thumbnail_title">缩略图缓存</string>
+    <string name="cache_thumbnail_summary">浏览图片、视频时生成的缩略图</string>
+    <string name="cache_temp_title">临时文件</string>
+    <string name="cache_temp_summary">打开 SMB 文件、文本预览等产生的临时文件</string>
+    <string name="cache_usage">当前占用 %1$s</string>
     <string name="cache_calculating">计算中…</string>
     <string name="cache_thumbnail_cleared">缩略图缓存已清理</string>
     <string name="cache_temp_cleared">临时文件已清理</string>
+    <string name="cache_clear_failed">清理失败，请重试</string>
     <string name="action_clear">清除</string>
-    <string name="action_done">完成</string>
 
     <!-- Viewer controls -->
     <string name="action_back">返回</string>

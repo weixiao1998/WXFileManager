@@ -14,6 +14,7 @@ import com.bumptech.glide.module.AppGlideModule;
 import java.io.InputStream;
 
 import dev.weixiao.wxfilemanager.model.FileModel;
+import dev.weixiao.wxfilemanager.utils.CacheManager;
 import dev.weixiao.wxfilemanager.utils.SmbModelLoader;
 
 /**
@@ -26,7 +27,7 @@ public final class WXGlideModule extends AppGlideModule {
     public void applyOptions(@NonNull Context context, @NonNull GlideBuilder builder) {
         builder.setDiskCache(new DiskLruCacheFactory(
                 context.getCacheDir().getAbsolutePath(),
-                "image_manager_disk_cache",
+                CacheManager.GLIDE_CACHE_DIR,
                 100L * 1024 * 1024
         ));
     }

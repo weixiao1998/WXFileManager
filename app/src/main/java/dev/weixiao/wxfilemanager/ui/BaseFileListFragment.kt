@@ -19,7 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.bumptech.glide.Glide
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.weixiao.wxfilemanager.R
@@ -37,9 +37,7 @@ import dev.weixiao.wxfilemanager.ui.viewer.VlcVideoPlayerActivity
 import dev.weixiao.wxfilemanager.viewmodel.FileListViewModel
 import dev.weixiao.wxfilemanager.viewmodel.MainViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 abstract class BaseFileListFragment : Fragment() {
 
@@ -340,6 +338,11 @@ abstract class BaseFileListFragment : Fragment() {
         val dialog = BottomSheetDialog(requireContext())
         dialog.setContentView(dialogView.root)
         dialog.behavior.skipCollapsed = true
+        // BottomSheetDialog 默认停在折叠态：竖屏下 peek 高度可能刚好盖住全部内容，
+        // 横屏/平板上则只露出标题。显式展开，内容超出屏幕高度时由 NestedScrollView 滚动。
+        dialog.setOnShowListener {
+            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
 
         val initialMode = fileListViewModel.viewMode.value ?: FileModel.ViewMode.LIST_MEDIUM
         var isGrid = initialMode.name.startsWith("GRID")
@@ -404,80 +407,11 @@ abstract class BaseFileListFragment : Fragment() {
         }
         dialogView.btnDone.setOnClickListener { dialog.dismiss() }
 
-        updateCacheSize(dialogView)
-
-        dialogView.btnClearThumbnailCache.setOnClickListener {
-            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                Glide.get(requireContext()).clearDiskCache()
-                withContext(Dispatchers.Main) {
-                    Glide.get(requireContext()).clearMemory()
-                    Toast.makeText(context, R.string.cache_thumbnail_cleared, Toast.LENGTH_SHORT).show()
-                    updateCacheSize(dialogView)
-                }
-            }
-        }
-
-        dialogView.btnClearTempCache.setOnClickListener {
-            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                val cacheDir = requireContext().cacheDir
-                cacheDir.listFiles()?.forEach { file ->
-                    if (file.name != ".nomedia" && file.name != "image_manager_disk_cache") {
-                        deleteRecursively(file)
-                    }
-                }
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, R.string.cache_temp_cleared, Toast.LENGTH_SHORT).show()
-                    updateCacheSize(dialogView)
-                }
-            }
-        }
-
         dialog.setOnDismissListener {
             if (viewSettingsDialog === dialog) viewSettingsDialog = null
         }
         viewSettingsDialog = dialog
         dialog.show()
-    }
-
-    private fun updateCacheSize(dialogBinding: SheetViewSettingsBinding) {
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            val cacheDir = requireContext().cacheDir
-            val glideCacheDir = java.io.File(cacheDir, "image_manager_disk_cache")
-
-            val thumbnailSize = if (glideCacheDir.exists()) getDirSize(glideCacheDir) else 0L
-
-            var tempSize = 0L
-            cacheDir.listFiles()?.forEach { file ->
-                if (file.name != ".nomedia" && file.name != "image_manager_disk_cache") {
-                    tempSize += if (file.isDirectory) getDirSize(file) else file.length()
-                }
-            }
-
-            val thumbnailSizeStr = android.text.format.Formatter.formatShortFileSize(requireContext(), thumbnailSize)
-            val tempSizeStr = android.text.format.Formatter.formatShortFileSize(requireContext(), tempSize)
-
-            withContext(Dispatchers.Main) {
-                dialogBinding.tvThumbnailCacheSize.text =
-                    getString(R.string.cache_thumbnail_size, thumbnailSizeStr)
-                dialogBinding.tvTempCacheSize.text =
-                    getString(R.string.cache_temp_size, tempSizeStr)
-            }
-        }
-    }
-
-    private fun getDirSize(dir: java.io.File): Long {
-        var size = 0L
-        dir.listFiles()?.forEach { file ->
-            size += if (file.isDirectory) getDirSize(file) else file.length()
-        }
-        return size
-    }
-
-    private fun deleteRecursively(file: java.io.File) {
-        if (file.isDirectory) {
-            file.listFiles()?.forEach { deleteRecursively(it) }
-        }
-        file.delete()
     }
 
     protected fun updateRecyclerViewLayout(mode: FileModel.ViewMode) {

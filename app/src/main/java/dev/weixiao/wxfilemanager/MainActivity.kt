@@ -23,6 +23,7 @@ import androidx.navigation.NavOptions
 import androidx.navigation.findNavController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.weixiao.wxfilemanager.databinding.ActivityMainBinding
+import dev.weixiao.wxfilemanager.ui.settings.SettingsActivity
 import dev.weixiao.wxfilemanager.utils.StoragePermission
 import dev.weixiao.wxfilemanager.viewmodel.MainViewModel
 
@@ -85,6 +86,10 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnSort.setOnClickListener {
             mainViewModel.emit(MainViewModel.UiEvent.OpenViewSettings)
+        }
+
+        binding.btnSettings.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
 
         // Hide default ActionBar to use custom top bar

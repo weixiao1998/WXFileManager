@@ -46,6 +46,10 @@
             android:configChanges="orientation|screenSize|screenLayout|layoutDirection"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WXFileManager.NoActionBar" />
+        <activity
+            android:name=".ui.settings.SettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.WXFileManager.NoActionBar" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
