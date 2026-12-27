@@ -79,8 +79,27 @@
 
     <!-- Settings -->
     <string name="settings_title">设置</string>
+    <string name="settings_section_appearance">外观</string>
+    <string name="settings_theme_title">主题</string>
+    <string name="theme_follow_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="settings_section_storage">存储</string>
+    <string name="settings_permission_title">存储权限</string>
+    <string name="settings_permission_granted">已授予，可浏览本地文件</string>
+    <string name="settings_permission_denied">未授予，无法浏览本地文件</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_about_version">版本</string>
+    <string name="settings_about_github">GitHub 仓库</string>
+    <string name="settings_about_licenses">开源许可</string>
+    <string name="settings_about_link_unavailable">无法打开链接</string>
+    <string name="settings_about_licenses_body">主要开源组件：\n\nAndroidX / Material Components — Apache-2.0\nKotlin / Kotlin Coroutines — Apache-2.0\nGson — Apache-2.0\nGlide — BSD-2-Clause / Apache-2.0\nSMBJ — Apache-2.0\ndcerpc — BSD-3-Clause\nlibVLC — LGPL-2.1\nFFmpegMediaMetadataRetriever — Apache-2.0\njuniversalchardet — MPL-1.1 / GPL-3.0 / LGPL-3.0\nPrism4j — Apache-2.0\n\n完整许可文本以各组件项目仓库为准。</string>
     <string name="settings_cache_title">缓存</string>
     <string name="settings_cache_summary">清理应用产生的缩略图和临时文件，不会删除你的个人文件。</string>
+    <string name="cache_clear_all">清除全部缓存</string>
+    <string name="cache_all_cleared">全部缓存已清理</string>
+    <string name="settings_auto_clear_title">自动清理缓存</string>
+    <string name="settings_auto_clear_summary">缓存超过 500 MB 时，启动时最多每 7 天自动清理一次</string>
     <string name="cache_thumbnail_title">缩略图缓存</string>
     <string name="cache_thumbnail_summary">浏览图片、视频时生成的缩略图</string>
     <string name="cache_temp_title">临时文件</string>

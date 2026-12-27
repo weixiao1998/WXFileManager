@@ -56,6 +56,39 @@ class CacheManagerTest {
         assertEquals(0L, CacheManager.tempCacheSize(missing))
     }
 
+    @Test
+    fun autoClearRequiresThresholdAndElapsedInterval() {
+        val overThreshold = CacheManager.CacheSizes(
+            thumbnail = 400L * 1024 * 1024,
+            temp = 101L * 1024 * 1024
+        )
+        val interval = CacheManager.AUTO_CLEAR_INTERVAL_MS
+
+        assertTrue(
+            CacheManager.shouldAutoClear(overThreshold, lastClearTime = 0L, now = interval + 1)
+        )
+        assertFalse(
+            CacheManager.shouldAutoClear(
+                overThreshold,
+                lastClearTime = 100L,
+                now = 100L + interval
+            )
+        )
+    }
+
+    @Test
+    fun autoClearSkipsWhenCacheAtOrBelowThreshold() {
+        val atThreshold = CacheManager.CacheSizes(
+            thumbnail = 400L * 1024 * 1024,
+            temp = 100L * 1024 * 1024
+        )
+        val belowThreshold = CacheManager.CacheSizes(thumbnail = 0L, temp = 100L)
+        val now = CacheManager.AUTO_CLEAR_INTERVAL_MS + 1
+
+        assertFalse(CacheManager.shouldAutoClear(atThreshold, lastClearTime = 0L, now = now))
+        assertFalse(CacheManager.shouldAutoClear(belowThreshold, lastClearTime = 0L, now = now))
+    }
+
     private fun writeFile(file: File, size: Int): File {
         file.parentFile?.mkdirs()
         file.writeBytes(ByteArray(size))

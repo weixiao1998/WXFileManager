@@ -12,12 +12,21 @@ import java.io.File
 object CacheManager {
 
     const val GLIDE_CACHE_DIR = "image_manager_disk_cache"
+    const val AUTO_CLEAR_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
+    const val AUTO_CLEAR_THRESHOLD_BYTES = 500L * 1024 * 1024
     private const val NOMEDIA_FILE = ".nomedia"
 
     data class CacheSizes(val thumbnail: Long, val temp: Long)
 
     fun cacheSizes(cacheDir: File): CacheSizes =
         CacheSizes(thumbnailCacheSize(cacheDir), tempCacheSize(cacheDir))
+
+    /** 距上次清理超过 7 天，且缩略图与临时文件总量超过 500 MB 时才自动清理。 */
+    fun shouldAutoClear(sizes: CacheSizes, lastClearTime: Long, now: Long): Boolean {
+        val total = sizes.thumbnail + sizes.temp
+        return total > AUTO_CLEAR_THRESHOLD_BYTES &&
+            now - lastClearTime > AUTO_CLEAR_INTERVAL_MS
+    }
 
     fun thumbnailCacheSize(cacheDir: File): Long =
         sizeOf(File(cacheDir, GLIDE_CACHE_DIR))

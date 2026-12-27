@@ -1,9 +1,15 @@
 package dev.weixiao.wxfilemanager
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Process
 import android.util.Log
 import com.bumptech.glide.Glide
+import dev.weixiao.wxfilemanager.utils.AppPreferences
+import dev.weixiao.wxfilemanager.utils.CacheManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +27,7 @@ class WXApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        AppPreferences.applyTheme(this)
         releaseLegacySafGrants()
         ensureCachePrivacy()
         autoClearCache()
@@ -55,36 +62,41 @@ class WXApplication : Application() {
     }
 
     /**
-     * Periodically clear cache if it exceeds a threshold (e.g., 500MB)
+     * 缓存超过 500 MB 且距上次自动清理超过 7 天时，在启动时清理缩略图与临时文件。
+     * 仅主进程执行，避免 :ffmpeg_thumb 进程启动时删除正在生成的缩略图。
      */
     private fun autoClearCache() {
-        val prefs = getSharedPreferences("app_settings", MODE_PRIVATE)
-        val lastClearTime = prefs.getLong("last_cache_clear", 0L)
+        if (!isMainProcess()) return
+        if (!AppPreferences.isAutoClearCacheEnabled(this)) return
+        val lastClearTime = AppPreferences.lastCacheClearTime(this)
         val currentTime = System.currentTimeMillis()
 
-        // Clear every 7 days or if manually requested (not implemented yet)
-        if (currentTime - lastClearTime > 7 * 24 * 60 * 60 * 1000L) {
-            applicationScope.launch {
-                try {
-                    val cacheDir = cacheDir
-                    val cacheSize = getDirSize(cacheDir)
-                    if (cacheSize > 500 * 1024 * 1024) { // 500MB
-                        Glide.get(this@WXApplication).clearDiskCache()
-                        prefs.edit().putLong("last_cache_clear", currentTime).apply()
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "auto clear cache failed", e)
+        applicationScope.launch {
+            try {
+                val cacheDir = cacheDir
+                val sizes = CacheManager.cacheSizes(cacheDir)
+                if (!CacheManager.shouldAutoClear(sizes, lastClearTime, currentTime)) {
+                    return@launch
                 }
+                CacheManager.clearTempFiles(cacheDir)
+                Glide.get(this@WXApplication).clearDiskCache()
+                AppPreferences.setLastCacheClearTime(this@WXApplication, currentTime)
+            } catch (e: Exception) {
+                Log.w(TAG, "auto clear cache failed", e)
             }
         }
     }
 
-    private fun getDirSize(dir: File): Long {
-        var size = 0L
-        dir.listFiles()?.forEach { file ->
-            size += if (file.isDirectory) getDirSize(file) else file.length()
+    private fun isMainProcess(): Boolean {
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            activityManager?.runningAppProcesses
+                ?.firstOrNull { it.pid == Process.myPid() }
+                ?.processName
         }
-        return size
+        return processName == packageName
     }
 
     /**
