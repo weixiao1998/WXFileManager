@@ -1,0 +1,50 @@
+name: Dependabot auto-merge
+
+# Dependabot PRs get a read-only GITHUB_TOKEN for `pull_request` workflows, so
+# this uses `pull_request_target` to obtain a write token from the base repo.
+# It never checks out PR code; it only reads metadata and enables native
+# auto-merge, which waits for the required Android CI check on `main`.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    name: Enable auto-merge
+    if: >
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.repository == 'weixiao1998/WXFileManager'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Grouped PRs report the highest semver change; only patch/minor updates
+      # are eligible. Major bumps and missing metadata stay manual.
+      - name: Enable auto-merge for patch and minor updates
+        if: >
+          contains(steps.metadata.outputs.update-type, 'semver-patch') ||
+          contains(steps.metadata.outputs.update-type, 'semver-minor')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -euo pipefail
+          existing="$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest.enabledAt // empty')"
+          if [[ -n "$existing" ]]; then
+            echo "Auto-merge is already enabled for $PR_URL"
+          else
+            gh pr merge --auto --rebase "$PR_URL"
+          fi
