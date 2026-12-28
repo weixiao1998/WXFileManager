@@ -1,11 +1,12 @@
 name: Dependabot auto-merge
 
-# Dependabot PRs get a read-only GITHUB_TOKEN for `pull_request` workflows, so
-# this uses `pull_request_target` to obtain a write token from the base repo.
-# It never checks out PR code; it only reads metadata and enables native
-# auto-merge, which waits for the required Android CI check on `main`.
+# GitHub restricts `pull_request_target` on public repositories by default, so
+# use `pull_request`. Dependabot-triggered runs still honor this workflow's
+# `permissions:` block, and this job only uses GITHUB_TOKEN to enable native
+# auto-merge; it never checks out PR code. Native auto-merge waits for the
+# required Android CI check on `main`.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -21,7 +22,8 @@ jobs:
     name: Enable auto-merge
     if: >
       github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.repository == 'weixiao1998/WXFileManager'
+      github.repository == 'weixiao1998/WXFileManager' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
