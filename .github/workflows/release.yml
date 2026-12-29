@@ -73,13 +73,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       # ubuntu-latest ships with the Android SDK; install the compile SDK if the image lacks it.
-      - name: Ensure Android SDK 36
+      - name: Ensure Android SDK 37.2
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -d "$SDK_ROOT/platforms/android-36" ]; then
-            yes | "$SDKMANAGER" "platforms;android-36" > /dev/null
+          if [ ! -d "$SDK_ROOT/platforms/android-37.2" ]; then
+            yes | "$SDKMANAGER" "platforms;android-37.2" > /dev/null
           fi
           if [ ! -d "$SDK_ROOT/build-tools/36.0.0" ]; then
             yes | "$SDKMANAGER" "build-tools;36.0.0" > /dev/null

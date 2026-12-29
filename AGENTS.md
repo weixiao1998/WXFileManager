@@ -7,7 +7,7 @@ Android 文件管理器，支持本地文件浏览与 SMB 局域网共享。
 - **包名**: `dev.weixiao.wxfilemanager`
 - **minSdk**: 24 (Android 7.0)
 - **targetSdk**: 36 (Android 16)
-- **compileSdk**: 36
+- **compileSdk**: 37.2 (Android 17)
 - **语言**: Kotlin (JVM 17)
 - **构建**: Gradle + Kotlin DSL (`./gradlew`)
 
