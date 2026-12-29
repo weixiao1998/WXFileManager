@@ -1,17 +1,18 @@
 name: Dependabot auto-merge
 
+# Only Gradle dependency bumps are eligible. `github-actions` updates modify
+# workflow files and must be reviewed by a human.
+#
 # GitHub restricts `pull_request_target` on public repositories by default, so
 # use `pull_request`. Dependabot-triggered runs still honor this workflow's
-# `permissions:` block, and this job only uses GITHUB_TOKEN to enable native
-# auto-merge; it never checks out PR code. Native auto-merge waits for the
-# required Android CI check on `main`.
+# job-scoped `permissions:` block, and the job only uses GITHUB_TOKEN to enable
+# native auto-merge; it never checks out or executes PR code. Native auto-merge
+# waits for the required Android CI check on `main`.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: dependabot-automerge-${{ github.event.pull_request.number }}
@@ -26,19 +27,25 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Fetch Dependabot metadata
         id: metadata
-        uses: dependabot/fetch-metadata@v3
+        # dependabot/fetch-metadata v3.1.0
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # Grouped PRs report the highest semver change; only patch/minor updates
-      # are eligible. Major bumps and missing metadata stay manual.
-      - name: Enable auto-merge for patch and minor updates
+      # Only Gradle patch/minor updates are eligible. Grouped PRs report the
+      # highest semver change. github-actions updates (workflow changes), major
+      # bumps and missing metadata stay manual.
+      - name: Enable auto-merge for Gradle patch and minor updates
         if: >
-          contains(steps.metadata.outputs.update-type, 'semver-patch') ||
-          contains(steps.metadata.outputs.update-type, 'semver-minor')
+          steps.metadata.outputs.package-ecosystem == 'gradle' &&
+          (contains(steps.metadata.outputs.update-type, 'semver-patch') ||
+           contains(steps.metadata.outputs.update-type, 'semver-minor'))
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
