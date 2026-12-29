@@ -65,7 +65,13 @@ val releaseSigningConfigured = releaseSigningValues.all { it != null }
 
 android {
     namespace = "dev.weixiao.wxfilemanager"
-    compileSdk = 36
+    // androidx.core 1.20.0 requires compileSdk >= 37; use the latest 37.x
+    // minor platform (37.2). targetSdk intentionally stays at 36.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.weixiao.wxfilemanager"
