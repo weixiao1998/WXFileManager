@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import dev.weixiao.wxfilemanager.utils.VideoThumbnailPolicy
+import dev.weixiao.wxfilemanager.utils.VideoThumbnailSampler
 import wseemann.media.FFmpegMediaMetadataRetriever
 import java.io.File
 import java.io.FileOutputStream
@@ -31,43 +33,93 @@ class FfmpegThumbProvider : ContentProvider() {
         val inputPath = arg
         val width = extras?.getInt("width", 320) ?: 320
         val height = extras?.getInt("height", 320) ?: 320
+        val sequentialSeek = extras?.getBoolean("sequential", false) ?: false
+        val durationOverrideUs = extras?.getLong("durationUs", 0L) ?: 0L
+        val sourceLabel = extras?.getString("label") ?: ""
+        val aviMinimal = extras?.getBoolean("aviMinimal", false) ?: false
+        val aviMinimalSync = extras?.getBoolean("aviMinimalSync", false) ?: false
+        val candidateTimesUs = extras?.getLongArray("candidateTimesUs")?.toList()
         val ctx = context ?: return null
 
         // 串行化 FFmpeg 调用，避免原生库并发问题
         synchronized(ffmpegLock) {
-            return extractThumbnail(ctx, inputPath, width, height)
+            return extractThumbnail(
+                ctx,
+                inputPath,
+                width,
+                height,
+                sequentialSeek,
+                durationOverrideUs,
+                sourceLabel,
+                aviMinimal,
+                aviMinimalSync,
+                candidateTimesUs
+            )
         }
     }
 
-    private fun extractThumbnail(ctx: android.content.Context, inputPath: String, width: Int, height: Int): Bundle {
+    private fun extractThumbnail(
+        ctx: android.content.Context,
+        inputPath: String,
+        width: Int,
+        height: Int,
+        sequentialSeek: Boolean,
+        durationOverrideUs: Long,
+        sourceLabel: String,
+        aviMinimal: Boolean,
+        aviMinimalSync: Boolean,
+        candidateTimesUs: List<Long>?
+    ): Bundle {
         val result = Bundle()
         val retriever = FFmpegMediaMetadataRetriever()
+        var bmp: Bitmap? = null
         try {
             retriever.setDataSource(inputPath)
             val outW = width.coerceIn(160, 720)
             val outH = height.coerceIn(160, 720)
 
-            val timePoints = longArrayOf(5_000_000L, 2_000_000L, 1_000_000L, 0L)
-            var bmp: Bitmap? = null
-            for (timeUs in timePoints) {
-                bmp = try {
-                    retriever.getScaledFrameAtTime(
-                        timeUs,
-                        FFmpegMediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                        outW, outH
-                    )
-                } catch (_: Exception) { null }
-                if (bmp != null) break
-                bmp = try {
-                    retriever.getFrameAtTime(
-                        timeUs,
-                        FFmpegMediaMetadataRetriever.OPTION_CLOSEST
-                    )
-                } catch (_: Exception) { null }
-                if (bmp != null) {
-                    bmp = Bitmap.createScaledBitmap(bmp, outW, outH, true)
-                    break
+            val sourceWidth = retriever.extractMetadata(
+                FFmpegMediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
+            )?.toIntOrNull() ?: 0
+            val sourceHeight = retriever.extractMetadata(
+                FFmpegMediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
+            )?.toIntOrNull() ?: 0
+            val rotation = retriever.extractMetadata(
+                FFmpegMediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION
+            )?.toIntOrNull() ?: 0
+            val (decodeWidth, decodeHeight) = if (sourceWidth > 0 && sourceHeight > 0) {
+                VideoThumbnailPolicy.scaledDimensions(
+                    sourceWidth, sourceHeight, outW, outH, rotation
+                )
+            } else {
+                outW to outH
+            }
+            val metadataDurationMs = retriever.extractMetadata(
+                FFmpegMediaMetadataRetriever.METADATA_KEY_DURATION
+            )?.toLongOrNull() ?: 0L
+            val durationUs = if (durationOverrideUs > 0L) {
+                durationOverrideUs
+            } else {
+                metadataDurationMs * 1000L
+            }
+
+            bmp = VideoThumbnailSampler.selectBestBitmap(
+                durationUs,
+                sequentialSeek,
+                sourceLabel.ifEmpty {
+                    inputPath.substringAfterLast('/').substringAfterLast('\\')
+                },
+                candidateTimesUs
+            ) { timeUs, mode ->
+                val option = when {
+                    aviMinimal && aviMinimalSync ->
+                        FFmpegMediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    aviMinimal -> FFmpegMediaMetadataRetriever.OPTION_CLOSEST
+                    mode == VideoThumbnailSampler.SeekMode.SYNC ->
+                        FFmpegMediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    else -> FFmpegMediaMetadataRetriever.OPTION_CLOSEST
                 }
+                grabFrame(retriever, timeUs, option, decodeWidth, decodeHeight)
             }
 
             if (bmp != null) {
@@ -84,9 +136,33 @@ class FfmpegThumbProvider : ContentProvider() {
             Log.w(TAG, "extract failed", e)
             result.putBoolean("success", false)
         } finally {
+            try { bmp?.recycle() } catch (_: Exception) {}
             try { retriever.release() } catch (_: Exception) {}
         }
         return result
+    }
+
+    private fun grabFrame(
+        retriever: FFmpegMediaMetadataRetriever,
+        timeUs: Long,
+        option: Int,
+        decodeWidth: Int,
+        decodeHeight: Int
+    ): Bitmap? {
+        if (decodeWidth > 0 && decodeHeight > 0) {
+            val scaled = try {
+                retriever.getScaledFrameAtTime(timeUs, option, decodeWidth, decodeHeight)
+            } catch (_: Exception) {
+                null
+            }
+            if (scaled != null) return scaled
+        }
+        val original = try {
+            retriever.getFrameAtTime(timeUs, option)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return VideoThumbnailSampler.scaleDown(original, decodeWidth, decodeHeight)
     }
 
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?): Cursor? = null

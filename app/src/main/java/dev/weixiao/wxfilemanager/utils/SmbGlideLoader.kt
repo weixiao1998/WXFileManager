@@ -2,8 +2,8 @@ package dev.weixiao.wxfilemanager.utils
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.util.Log
 import com.bumptech.glide.Priority
 import com.bumptech.glide.load.DataSource
@@ -21,13 +21,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 
-class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, InputStream> {
+const val VIDEO_THUMB_CACHE_VERSION = "v4"
+
+/**
+ * Glide model loader for video thumbnails from both local files and SMB shares.
+ * Local sources use direct MediaMetadataRetriever/path handling; SMB sources use
+ * MediaDataSource/FFmpeg fallback helpers in this class.
+ */
+class VideoThumbModelLoader(private val context: Context) : ModelLoader<FileModel, InputStream> {
 
     override fun buildLoadData(
         model: FileModel,
@@ -35,13 +43,21 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
         height: Int,
         options: Options
     ): ModelLoader.LoadData<InputStream>? {
-        val cacheKey = "${model.path}_${model.size}"
-        return ModelLoader.LoadData(ObjectKey(cacheKey), SmbDataFetcher(context, model, width, height))
+        val cacheKey = if (model.kind == FileKind.VIDEO) {
+            "video_thumb_$VIDEO_THUMB_CACHE_VERSION|${model.path}|${model.size}|${model.lastModified}"
+        } else {
+            "${model.path}_${model.size}"
+        }
+        return ModelLoader.LoadData(
+            ObjectKey(cacheKey),
+            VideoThumbDataFetcher(context, model, width, height)
+        )
     }
 
-    override fun handles(model: FileModel): Boolean = model.isSmb
+    override fun handles(model: FileModel): Boolean =
+        model.isSmb || model.kind == FileKind.VIDEO
 
-    class SmbDataFetcher(
+    class VideoThumbDataFetcher(
         private val context: Context,
         private val model: FileModel,
         private val width: Int,
@@ -54,10 +70,18 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
         private var inputStream: InputStream? = null
         @Volatile
         private var smbFileRef: com.hierynomus.smbj.share.File? = null
+        @Volatile
+        private var cancelled = false
 
         override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
+            val fileLabel = shortLabel(model.path)
+            Log.d(TAG, "thumb req start file=$fileLabel priority=${priority.ordinal}")
             loadJob = scope.launch {
                 try {
+                    if (cancelled || !isActive) {
+                        Log.i(TAG, "thumb req skip cancelled file=$fileLabel stage=start")
+                        return@launch
+                    }
                     // If size is 0, try to get real size for better thumbnail generation
                     var currentModel = model
                     if (currentModel.size <= 0 && currentModel.isSmb) {
@@ -71,15 +95,38 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
 
                     if (currentModel.kind == FileKind.VIDEO) {
                         // 先尝试 MMR（通过 MediaDataSource 随机访问完整文件，不受截断影响）
-                        var bitmap: Bitmap? = getVideoThumbnail(currentModel, width, height)
+                        var bitmap: Bitmap? = if (currentModel.isSmb) {
+                            getSmbVideoThumbnail(currentModel, width, height)
+                        } else {
+                            getLocalVideoThumbnail(currentModel, width, height)
+                        }
                         if (bitmap == null) {
+                            if (cancelled || !isActive) {
+                                Log.i(TAG, "thumb req skip cancelled file=$fileLabel stage=after_mmr")
+                                return@launch
+                            }
+                            Log.i(TAG, "FFmpeg fallback for ${currentModel.path}")
                             // FFmpeg 回退（支持 Hi10P / HEVC 10bit 等 MMR 不支持的格式）
-                            bitmap = getVideoThumbnailByFfmpeg(currentModel, width, height)
+                            bitmap = getVideoThumbnailByFfmpeg(
+                                currentModel,
+                                width,
+                                height,
+                                priority.ordinal
+                            )
+                        }
+                        if (cancelled || !isActive) {
+                            if (bitmap != null && !bitmap.isRecycled) bitmap.recycle()
+                            Log.i(TAG, "thumb req skip cancelled file=$fileLabel stage=before_callback")
+                            return@launch
                         }
                         if (bitmap != null) {
-                            val data = ByteArrayOutputStream().use { bos ->
-                                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, bos)
-                                bos.toByteArray()
+                            val data = try {
+                                ByteArrayOutputStream().use { bos ->
+                                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, bos)
+                                    bos.toByteArray()
+                                }
+                            } finally {
+                                if (!bitmap.isRecycled) bitmap.recycle()
                             }
                             val bis = ByteArrayInputStream(data)
                             inputStream = bis
@@ -88,6 +135,10 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
                             callback.onLoadFailed(Exception("Failed to get video thumbnail"))
                         }
                     } else {
+                        if (cancelled || !isActive) {
+                            Log.i(TAG, "thumb req skip cancelled file=$fileLabel stage=stream")
+                            return@launch
+                        }
                         val stream = SmbManager.getInputStream(currentModel.path)
                         if (stream != null) {
                             val bufferedStream = java.io.BufferedInputStream(stream, 64 * 1024)
@@ -101,37 +152,135 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
                     // 任务被 Glide 取消，直接返回，cleanup() 会负责释放资源
                     throw ce
                 } catch (e: Exception) {
+                    if (cancelled || !isActive) return@launch
                     Log.e(TAG, "Error loading data for: ${model.path}", e)
                     callback.onLoadFailed(e)
                 }
             }
         }
 
-        private fun getVideoThumbnailByFfmpeg(model: FileModel, requestedWidth: Int, requestedHeight: Int): Bitmap? {
+        private suspend fun getVideoThumbnailByFfmpeg(
+            model: FileModel,
+            requestedWidth: Int,
+            requestedHeight: Int,
+            priority: Int
+        ): Bitmap? {
+            val fileLabel = shortLabel(model.path)
+            if (cancelled) {
+                Log.i(TAG, "thumb ffmpeg skip cancelled file=$fileLabel stage=enter")
+                return null
+            }
             val uri = if (model.isSmb) {
                 SmbManager.buildVlcSmbUri(model.path) ?: run {
                     Log.w(TAG, "Cannot build VLC SMB uri: ${model.path}")
                     return null
                 }
             } else {
-                android.net.Uri.parse("file://${model.path}")
+                Uri.fromFile(File(model.path))
             }
             val scaleFactor = 2
             val w = (requestedWidth * scaleFactor).coerceAtLeast(320)
             val h = (requestedHeight * scaleFactor).coerceAtLeast(320)
-            return try {
-                runBlocking {
-                    extract(context, uri, w, h)
-                }
+            Log.i(TAG, "thumb ffmpeg enter file=$fileLabel cancelled=$cancelled")
+            val result = try {
+                extract(
+                    context,
+                    uri,
+                    w,
+                    h,
+                    timeoutMs = if (model.isSmb) 15_000L else 8_000L,
+                    priority = priority,
+                    isCancelled = { cancelled }
+                )
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Log.w(TAG, "VLC thumbnail failed: ${model.path}", e)
                 null
             }
+            Log.i(
+                TAG,
+                "thumb ffmpeg exit file=$fileLabel cancelled=$cancelled ok=${result != null}"
+            )
+            if (cancelled) {
+                if (result != null && !result.isRecycled) result.recycle()
+                return null
+            }
+            return result
         }
 
-        private suspend fun getVideoThumbnail(model: FileModel, requestedWidth: Int, requestedHeight: Int): Bitmap? {
+        private fun getLocalVideoThumbnail(
+            model: FileModel,
+            requestedWidth: Int,
+            requestedHeight: Int
+        ): Bitmap? {
+            val localTsProbe = MpegTsDurationProbe.probeFile(model.path)
+            if (localTsProbe.isMpegTs && localTsProbe.durationUs > 0L) {
+                Log.i(
+                    TAG,
+                    "skip mmr for unindexed mpegts file=${shortLabel(model.path)} " +
+                        "durationUs=${localTsProbe.durationUs}"
+                )
+                return null
+            }
+            val scaleFactor = 2
+            val width = (requestedWidth * scaleFactor).coerceAtLeast(300)
+            val height = (requestedHeight * scaleFactor).coerceAtLeast(300)
+            val retriever = MediaMetadataRetriever()
+            return try {
+                retriever.setDataSource(model.path)
+                val mmrDurationUs = VideoThumbnailSampler.durationUs(retriever)
+                if (cancelled) throw CancellationException("thumbnail request cancelled")
+                val probe = if (mmrDurationUs > 0L) {
+                    MpegTsDurationProbe.ProbeResult(false, 0L)
+                } else {
+                    MpegTsDurationProbe.probeFile(model.path)
+                }
+                var durationUs = if (mmrDurationUs > 0L) {
+                    mmrDurationUs
+                } else {
+                    probe.durationUs
+                }
+                var mp4DurationUs = 0L
+                if (durationUs <= 0L && !probe.isMpegTs) {
+                    mp4DurationUs = Mp4DurationProbe.probeFile(model.path).durationUs
+                    if (mp4DurationUs > 0L) durationUs = mp4DurationUs
+                }
+                val sequential = VideoThumbnailPolicy.shouldUseSequentialSeek(
+                    model.path,
+                    VideoThumbnailPolicy.SequentialSeekHints(
+                        zeroDurationTs = probe.isMpegTs && durationUs <= 0L
+                    )
+                )
+                Log.d(
+                    TAG,
+                    "local duration for ${model.path.substringAfterLast('/')}: " +
+                        "mmr=$mmrDurationUs resolved=$durationUs " +
+                        "mp4=$mp4DurationUs seq=$sequential"
+                )
+                VideoThumbnailSampler.selectBestFrame(
+                    retriever,
+                    durationUs,
+                    width,
+                    height,
+                    sequential,
+                    label = shortLabel(model.path)
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Local video thumbnail failed: ${model.path}", e)
+                null
+            } finally {
+                try {
+                    retriever.release()
+                } catch (_: Exception) {}
+            }
+        }
+
+        private suspend fun getSmbVideoThumbnail(
+            model: FileModel,
+            requestedWidth: Int,
+            requestedHeight: Int
+        ): Bitmap? {
             val path = model.path
             // Scale up the requested size to support high-density screens
             val scaleFactor = 2
@@ -146,6 +295,24 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
             smbFileRef = smbFile
 
             return try {
+                if (model.size > 0L) {
+                    val tsSniff = readSmbSlice(
+                        smbFile,
+                        0L,
+                        minOf(600L, model.size).toInt()
+                    )
+                    if (MpegTsDurationProbe.isMpegTs(tsSniff)) {
+                        val tsProbe = probeMpegTs(smbFile, model.size)
+                        if (tsProbe.isMpegTs && tsProbe.durationUs > 0L) {
+                            Log.i(
+                                TAG,
+                                "skip mmr for unindexed mpegts file=${shortLabel(path)} " +
+                                    "durationUs=${tsProbe.durationUs}"
+                            )
+                            return null
+                        }
+                    }
+                }
                 retriever.setDataSource(object : android.media.MediaDataSource() {
                     private val buffer = ByteArray(128 * 1024)
                     private var bufferPos = -1L
@@ -153,7 +320,7 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
 
                     @Synchronized
                     override fun readAt(position: Long, dest: ByteArray, offset: Int, size: Int): Int {
-                        if (position >= model.size) return -1
+                        if (cancelled || position >= model.size) return -1
                         if (size == 0) return 0
 
                         if (position >= bufferPos && position + size <= bufferPos + bufferSize && bufferPos != -1L) {
@@ -194,6 +361,7 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
                         if (remaining <= 0) return -1
 
                         while (remaining > 0) {
+                            if (cancelled) break
                             val read = smbFile.read(buf, curPos, curOff, remaining)
                             if (read <= 0) break
                             totalRead += read
@@ -210,57 +378,48 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
                     override fun close() {}
                 })
 
-                val durationStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                val durationMs = durationStr?.toLongOrNull() ?: 0L
-
-                val isAvi = path.lowercase().endsWith(".avi")
-                val timePoints = mutableListOf(1000000L, 5000000L, 0L)
-                if (durationMs > 20000) {
-                    timePoints.add(durationMs * 100L)
+                val mmrDurationUs = VideoThumbnailSampler.durationUs(retriever)
+                val probe = if (mmrDurationUs > 0L) {
+                    MpegTsDurationProbe.ProbeResult(false, 0L)
+                } else {
+                    probeMpegTs(smbFile, model.size)
                 }
-
-                var bestBitmap: Bitmap? = null
-                var bestScore = -1.0
-
-                for (timeUs in timePoints) {
-                    try {
-                        val seekOption = if (isAvi && timeUs == 1000000L) {
-                            MediaMetadataRetriever.OPTION_CLOSEST
-                        } else {
-                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                        }
-
-                        val bitmap = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-                            retriever.getScaledFrameAtTime(timeUs, seekOption, width, height)
-                        } else {
-                            retriever.getFrameAtTime(timeUs, seekOption)
-                        }
-
-                        if (bitmap != null) {
-                            val score = calculateFrameQualityScore(bitmap)
-
-                            if (score > 0.8) {
-                                bestBitmap = bitmap
-                                break
-                            } else if (score > bestScore) {
-                                bestScore = score
-                                bestBitmap = bitmap
-                            }
-                        }
-                    } catch (e: Exception) {
-                        // ignore single frame failure
-                    }
+                var durationUs = if (mmrDurationUs > 0L) {
+                    mmrDurationUs
+                } else {
+                    probe.durationUs
                 }
-
-                if (bestScore < 0.3 && bestBitmap == null) {
-                    try {
-                        bestBitmap = retriever.getFrameAtTime(1000000L, MediaMetadataRetriever.OPTION_CLOSEST)
-                    } catch (e: Exception) {}
+                var mp4DurationUs = 0L
+                if (durationUs <= 0L && !probe.isMpegTs) {
+                    if (cancelled) throw CancellationException("thumbnail request cancelled")
+                    mp4DurationUs = probeMp4Duration(smbFile, model.size)
+                    if (mp4DurationUs > 0L) durationUs = mp4DurationUs
                 }
-
-                bestBitmap
+                val sequential = VideoThumbnailPolicy.shouldUseSequentialSeek(
+                    path,
+                    VideoThumbnailPolicy.SequentialSeekHints(
+                        zeroDurationTs = probe.isMpegTs && durationUs <= 0L
+                    )
+                )
+                Log.d(
+                    TAG,
+                    "duration for ${path.substringAfterLast('/')}: " +
+                        "mmr=$mmrDurationUs resolved=$durationUs " +
+                        "ts=${probe.isMpegTs} mp4=$mp4DurationUs seq=$sequential"
+                )
+                if (cancelled) throw CancellationException("thumbnail request cancelled")
+                VideoThumbnailSampler.selectBestFrame(
+                    retriever,
+                    durationUs,
+                    width,
+                    height,
+                    sequential,
+                    label = shortLabel(path)
+                )
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
-                Log.e(TAG, "Error setting data source or getting frame", e)
+                Log.e(TAG, "Error setting data source or getting frame: $path", e)
                 null
             } finally {
                 try {
@@ -270,51 +429,6 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
                     smbFile.close()
                 } catch (e: Exception) {}
                 smbFileRef = null
-            }
-        }
-
-        /**
-         * Calculates a quality score for a frame.
-         * Returns 0.0 to 1.0, where 1.0 is best.
-         * Penalizes all-black, all-white, and any solid-color frames.
-         */
-        private fun calculateFrameQualityScore(bitmap: Bitmap): Double {
-            val width = bitmap.width
-            val height = bitmap.height
-            var totalBrightness = 0.0
-            val sampleCount = 10
-            val pixelBrightnessList = mutableListOf<Double>()
-
-            for (i in 0 until sampleCount) {
-                for (j in 0 until sampleCount) {
-                    val x = i * (width / sampleCount)
-                    val y = j * (height / sampleCount)
-                    val pixel = bitmap.getPixel(x, y)
-                    val r = Color.red(pixel)
-                    val g = Color.green(pixel)
-                    val b = Color.blue(pixel)
-                    val brightness = (0.299 * r + 0.587 * g + 0.114 * b)
-                    totalBrightness += brightness
-                    pixelBrightnessList.add(brightness)
-                }
-            }
-            val avgBrightness = totalBrightness / (sampleCount * sampleCount)
-
-            var variance = 0.0
-            for (brightness in pixelBrightnessList) {
-                variance += Math.pow(brightness - avgBrightness, 2.0)
-            }
-            val stdDev = Math.sqrt(variance / pixelBrightnessList.size)
-
-            val brightnessScore = 1.0 - (Math.abs(avgBrightness - 128.0) / 128.0)
-            val varianceScore = (stdDev / 20.0).coerceAtMost(1.0)
-            val combinedScore = (brightnessScore * 0.4 + varianceScore * 0.6)
-
-            return when {
-                avgBrightness < 20.0 -> combinedScore * 0.1
-                avgBrightness > 235.0 -> combinedScore * 0.1
-                stdDev < 5.0 -> combinedScore * 0.05
-                else -> combinedScore
             }
         }
 
@@ -330,6 +444,11 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
         }
 
         override fun cancel() {
+            val firstCancel = !cancelled
+            cancelled = true
+            if (firstCancel) {
+                Log.i(TAG, "thumb req cancel file=${shortLabel(model.path)}")
+            }
             // 主动取消正在进行的加载任务并关闭底层资源，避免 Glide 滑动取消时仍持续拉流
             loadJob?.cancel()
             loadJob = null
@@ -342,7 +461,8 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
 
         override fun getDataClass(): Class<InputStream> = InputStream::class.java
 
-        override fun getDataSource(): DataSource = DataSource.REMOTE
+        override fun getDataSource(): DataSource =
+            if (model.isSmb) DataSource.REMOTE else DataSource.LOCAL
 
         companion object {
             private const val TAG = "SmbGlideLoader"
@@ -351,9 +471,60 @@ class SmbModelLoader(private val context: Context) : ModelLoader<FileModel, Inpu
 
     class Factory(private val context: Context) : ModelLoaderFactory<FileModel, InputStream> {
         override fun build(multiFactory: MultiModelLoaderFactory): ModelLoader<FileModel, InputStream> {
-            return SmbModelLoader(context)
+            return VideoThumbModelLoader(context)
         }
 
         override fun teardown() {}
     }
 }
+
+private fun probeMpegTs(
+    file: com.hierynomus.smbj.share.File,
+    fileSize: Long
+): MpegTsDurationProbe.ProbeResult {
+    if (fileSize <= 0L) return MpegTsDurationProbe.ProbeResult(false, 0L)
+    return try {
+        MpegTsDurationProbe.probeResult(
+            fileSize,
+            MpegTsDurationProbe.RangeReader { offset, length ->
+                readSmbSlice(file, offset, length)
+            }
+        )
+    } catch (e: Exception) {
+        Log.d("SmbGlideLoader", "MPEG-TS duration probe failed", e)
+        MpegTsDurationProbe.ProbeResult(false, 0L)
+    }
+}
+
+private fun probeMp4Duration(file: com.hierynomus.smbj.share.File, fileSize: Long): Long {
+    if (fileSize < 8L) return 0L
+    return try {
+        Mp4DurationProbe.probe(
+            fileSize,
+            Mp4DurationProbe.RangeReader { offset, length ->
+                readSmbSlice(file, offset, length)
+            }
+        ).durationUs
+    } catch (e: Exception) {
+        Log.d("SmbGlideLoader", "MP4 duration probe failed", e)
+        0L
+    }
+}
+
+private fun readSmbSlice(
+    file: com.hierynomus.smbj.share.File,
+    offset: Long,
+    length: Int
+): ByteArray {
+    val buffer = ByteArray(length)
+    var totalRead = 0
+    while (totalRead < length) {
+        val read = file.read(buffer, offset + totalRead, totalRead, length - totalRead)
+        if (read <= 0) break
+        totalRead += read
+    }
+    return if (totalRead == length) buffer else buffer.copyOf(totalRead)
+}
+
+private fun shortLabel(path: String): String =
+    path.substringAfterLast('/').substringAfterLast('\\')

@@ -15,7 +15,7 @@ import java.io.InputStream;
 
 import dev.weixiao.wxfilemanager.model.FileModel;
 import dev.weixiao.wxfilemanager.utils.CacheManager;
-import dev.weixiao.wxfilemanager.utils.SmbModelLoader;
+import dev.weixiao.wxfilemanager.utils.VideoThumbModelLoader;
 
 /**
  * Glide 的全局配置由 Java 注解处理器生成发现类；Kotlin 源码不参与该处理器。
@@ -38,7 +38,7 @@ public final class WXGlideModule extends AppGlideModule {
             @NonNull Glide glide,
             @NonNull Registry registry
     ) {
-        registry.append(FileModel.class, InputStream.class, new SmbModelLoader.Factory(context));
+        registry.append(FileModel.class, InputStream.class, new VideoThumbModelLoader.Factory(context));
     }
 
     @Override
