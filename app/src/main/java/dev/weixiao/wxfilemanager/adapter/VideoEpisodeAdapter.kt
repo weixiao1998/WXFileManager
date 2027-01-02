@@ -84,11 +84,10 @@ class VideoEpisodeAdapter(
     }
     
     private fun loadThumbnailWithGlide(holder: ViewHolder, item: FileModel) {
-        // SmbModelLoader 只处理 isSmb 的 FileModel；本地文件必须改用路径，才能命中 Glide 的内置加载器。
-        val loadModel: Any = if (item.isSmb) item else item.path
+        // 本地与 SMB 视频均交给 VideoThumbModelLoader（FileModel）做多时间点智能取帧。
         Glide.with(holder.ivThumbnail)
             .`as`(Bitmap::class.java)
-            .load(loadModel)
+            .load(item)
             .diskCacheStrategy(DiskCacheStrategy.ALL)
             .placeholder(R.drawable.ic_video)
             .error(R.drawable.ic_video)

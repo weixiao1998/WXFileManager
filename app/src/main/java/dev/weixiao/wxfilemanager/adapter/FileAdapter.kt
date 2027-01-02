@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import dev.weixiao.wxfilemanager.R
 import dev.weixiao.wxfilemanager.databinding.ItemFileGridBinding
 import dev.weixiao.wxfilemanager.databinding.ItemFileListBinding
@@ -186,9 +187,12 @@ class FileAdapter(
             Glide.with(holder.iconView).clear(holder.iconView)
 
             if (isMedia) {
-                val loadModel: Any = if (file.isSmb) file else file.path
-                Glide.with(holder.iconView)
-                    .load(loadModel)
+                val loadModel: Any = if (file.isSmb || kind == FileKind.VIDEO) file else file.path
+                val request = Glide.with(holder.iconView).load(loadModel)
+                if (kind == FileKind.VIDEO) {
+                    request.diskCacheStrategy(DiskCacheStrategy.ALL)
+                }
+                request
                     .placeholder(iconStyle.iconRes)
                     .error(iconStyle.iconRes)
                     .centerCrop()
